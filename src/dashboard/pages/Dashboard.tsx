@@ -148,7 +148,7 @@ export function Dashboard({ siteId }: { siteId: string }) {
           {Object.keys(q.filters).length > 0 && (
             <div className={`${stuck ? 'mt-2' : 'mt-4'} flex flex-wrap items-center gap-2`}>
               {chips.map(({ key, field, not, val }) => (
-                <span key={`${key}:${val}`} className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white py-1 pl-3 pr-1 text-sm shadow-card">
+                <span key={`${key}:${val}`} className="flex items-center gap-2 rounded-xl border border-stone-200 bg-surface py-1 pl-3 pr-1 text-sm shadow-card">
                   <span className="text-stone-500">{FILTER_LABELS[field]?.label ?? field} {not ? 'is not' : 'is'}</span>
                   <span className={`flex items-center gap-1.5 font-medium ${not ? 'line-through decoration-stone-400' : ''}`}>{renderLabel(FILTER_LABELS[field]?.dim ?? field, { label: val || null })}</span>
                   <button className="rounded-lg px-1.5 text-stone-400 hover:bg-stone-100 hover:text-ink" onClick={() => removeFilter(key, val)} aria-label="Remove filter">
