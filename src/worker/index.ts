@@ -69,7 +69,7 @@ app.post('/api/auth/login', async (c) => {
     return c.json({ error: 'Too many wrong attempts. Try again in 15 minutes.' }, 429);
   }
   const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: undefined }));
-  if (!password || !passwordsMatch(password, c.env.ADMIN_PASSWORD)) {
+  if (!password || !(await passwordsMatch(password, c.env.ADMIN_PASSWORD))) {
     await new Promise((r) => setTimeout(r, 500));
     return c.json({ error: 'Wrong password' }, 401);
   }
@@ -352,6 +352,16 @@ app.all('*', async (c) => {
   if (!PUBLIC_PAGES.test(path)) headers.set('X-Robots-Tag', 'noindex');
   const status = PUBLIC_PAGES.test(path) || APP_PAGES.test(path) ? 200 : 404;
   return new Response(index.body, { status, headers });
+});
+
+// Unexpected failures answer in JSON so the dashboard can say what went wrong. The common one on the
+// free plan is D1's daily row-read limit: every query fails until it resets at midnight UTC.
+app.onError((err, c) => {
+  console.error(err);
+  if (/daily row (read|write) limit/i.test(err.message)) {
+    return c.json({ error: "The database hit Cloudflare's free daily limit. It resets at 00:00 UTC, or upgrade to Workers Paid." }, 503);
+  }
+  return c.json({ error: 'Something went wrong. Try again in a moment.' }, 500);
 });
 
 export default {

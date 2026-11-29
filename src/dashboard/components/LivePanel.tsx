@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useState } from 'react';
 import { displayName } from '../../shared/names';
 import { api } from '../lib/api';
 import { useDash } from '../lib/context';
@@ -122,7 +122,7 @@ export function LivePanel({ onMap }: { onMap: () => void }) {
                           role="button"
                           tabIndex={0}
                           title="Watch live (about 30 s behind)"
-                          className="rounded p-0.5 text-rose-500 hover:bg-rose-50"
+                          className="rounded p-0.5 text-rose-500 hover:bg-stone-100"
                           onClick={(e) => {
                             e.stopPropagation();
                             setWatching({ id: v.replay_id!, path: v.page, live: true });
@@ -139,7 +139,8 @@ export function LivePanel({ onMap }: { onMap: () => void }) {
                       )}
                     </span>
                     <span className="block truncate text-xs text-stone-500">
-                      on <code>{v.page ?? '/'}</code> · {v.pageviews} page{v.pageviews === 1 ? '' : 's'}
+                      on <code>{v.page ?? '/'}</code>
+                      <OpenPage href={`https://${site.domain}${v.page ?? '/'}`} /> · {v.pageviews} page{v.pageviews === 1 ? '' : 's'}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-stone-400">{fmtAgo(Date.now() - v.last_seen_at)}</span>
@@ -165,6 +166,7 @@ export function LivePanel({ onMap }: { onMap: () => void }) {
                     {f.type === 'pageview' && (
                       <>
                         visited <code>{f.label}</code>
+                        {f.label?.startsWith('/') && <OpenPage href={`https://${site.domain}${f.label}`} />}
                       </>
                     )}
                     {f.type === 'goal' && <span className="text-violet-500">{f.label}</span>}
@@ -180,5 +182,27 @@ export function LivePanel({ onMap }: { onMap: () => void }) {
       )}
       <ReplayModal replay={watching} onClose={() => setWatching(null)} />
     </div>
+  );
+}
+
+/** Opens the page on the live site. A span, not a link: it sits inside a row button (a link there is invalid HTML). */
+function OpenPage({ href }: { href: string }) {
+  const open = (e: SyntheticEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.open(href, '_blank', 'noopener,noreferrer');
+  };
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      title="Open this page"
+      aria-label="Open this page in a new tab"
+      className="ml-1 rounded px-1 text-stone-400 hover:bg-stone-200 hover:text-ink"
+      onClick={open}
+      onKeyDown={(e) => e.key === 'Enter' && open(e)}
+    >
+      ↗
+    </span>
   );
 }
