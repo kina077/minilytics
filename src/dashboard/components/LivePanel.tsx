@@ -122,7 +122,7 @@ export function LivePanel({ onMap }: { onMap: () => void }) {
                           role="button"
                           tabIndex={0}
                           title="Watch live (about 30 s behind)"
-                          className="rounded p-0.5 text-rose-500 hover:bg-rose-50"
+                          className="rounded p-0.5 text-rose-500 hover:bg-stone-100"
                           onClick={(e) => {
                             e.stopPropagation();
                             setWatching({ id: v.replay_id!, path: v.page, live: true });

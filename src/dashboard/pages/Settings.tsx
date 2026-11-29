@@ -172,7 +172,7 @@ export function Settings({ siteId }: { siteId: string }) {
             href={`https://${site.domain}/?ml_ignore=true`}
             target="_blank"
             rel="noopener"
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-medium text-stone-700 hover:bg-stone-50"
+            className="rounded-lg border border-stone-300 bg-surface px-3 py-1.5 font-medium text-stone-700 hover:bg-stone-50"
           >
             Stop tracking my visits on {site.domain}
           </a>
