@@ -159,6 +159,14 @@ test('query-only changes (search, filters) are not new pageviews; path changes (
   assert.equal(views[1].u, 'https://domaintoolbelt.com/hand-reg/hidden-gems')
 })
 
+test('Back from another site (page restored from the browser cache) counts as a new view', () => {
+  const { sent, listeners } = run('https://domaintoolbelt.com/pricing')
+  for (const f of listeners.pageshow || []) f({ persisted: false })
+  assert.equal(sent.filter(s => s.t === 'pageview').length, 1)
+  for (const f of listeners.pageshow || []) f({ persisted: true })
+  assert.equal(sent.filter(s => s.t === 'pageview').length, 2)
+})
+
 test('replay recorder loads only on data-replay pages, with the /r endpoint', () => {
   const { scripts } = run('https://domaintoolbelt.com/pricing?x=1', '', '/dashboard,/auth', '/pricing,/login')
   assert.equal(scripts.length, 1)
