@@ -104,6 +104,10 @@
     if (ignored()) return;
     var ex = excludedPrefix(loc.pathname);
     if (ex && type !== 'goal') return;
+    // A goal or ping after the 30 minute session ran out (tab left open) starts a new visit: count the
+    // page it happens on, so the visit isn't "0 pages" and the replay starts again.
+    // (Only when cookies work: the year-long ml_vid is still there.)
+    if (type !== 'pageview' && lastPage !== null && readCookie(VID) && !readCookie(SID)) { lastPage = null; pageview(); }
     var id = ids();
     var body = { w: siteId, t: type, u: ex ? maskUrl(ex, false) : maskUrl(loc.href, true), vid: id.vid, sid: id.sid, sw: w.screen ? screen.width : 0 };
     for (var k in extra) if (extra[k] !== undefined) body[k] = extra[k];

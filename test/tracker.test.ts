@@ -167,6 +167,28 @@ test('Back from another site (page restored from the browser cache) counts as a 
   assert.equal(sent.filter(s => s.t === 'pageview').length, 2)
 })
 
+test('a goal after the session ran out starts a new visit with a pageview, and restarts the replay', () => {
+  const { sent, window, scripts } = run('https://domaintoolbelt.com/search?q=x', '', '/dashboard,/auth', '/search')
+  window.minilytics('goal', 'instant_search')
+  assert.deepEqual(sent.map(s => s.t), ['pageview', 'goal'])
+  const calls: boolean[] = []
+  window.__mlReplay = (on: boolean) => calls.push(on)
+  window.document.cookie = 'ml_vid=' + sent[0].vid // the 30 minute ml_sid cookie expired, ml_vid stays
+  window.minilytics('goal', 'instant_search')
+  assert.deepEqual(sent.map(s => s.t), ['pageview', 'goal', 'pageview', 'goal'])
+  assert.equal(sent[2].sid, sent[3].sid)
+  assert.deepEqual(calls, [true])
+  assert.equal(scripts.length, 1)
+})
+
+test('with cookies blocked, goals do not add pageviews', () => {
+  const { sent, window } = run('https://domaintoolbelt.com/search')
+  Object.defineProperty(window.document, 'cookie', { get: () => '', set: () => {} })
+  window.minilytics('goal', 'a')
+  window.minilytics('goal', 'b')
+  assert.deepEqual(sent.map(s => s.t), ['pageview', 'goal', 'goal'])
+})
+
 test('replay recorder loads only on data-replay pages, with the /r endpoint', () => {
   const { scripts } = run('https://domaintoolbelt.com/pricing?x=1', '', '/dashboard,/auth', '/pricing,/login')
   assert.equal(scripts.length, 1)
