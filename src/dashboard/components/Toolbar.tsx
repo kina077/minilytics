@@ -256,7 +256,7 @@ export function Toolbar({
         </svg>
       </button>
 
-      <label className="ml-auto flex h-11 cursor-pointer items-center gap-2 px-2 text-base text-stone-600" title="Hide the verified bots section. Visitor numbers never include bots.">
+      <label className={`ml-auto flex ${h} cursor-pointer items-center gap-2 px-2 text-stone-600 ${secondary}`} title="Hide the verified bots section. Visitor numbers never include bots.">
         <input type="checkbox" className="h-4 w-4 accent-stone-800" checked={hideBots} onChange={(e) => onHideBots(e.target.checked)} />
         Exclude bots
       </label>
