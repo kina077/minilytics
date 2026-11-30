@@ -116,11 +116,15 @@ function sessionsWhere(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
 }
 
 /** Payments in the period; with filters, only those credited to a matching visit. */
+// Bots never pay, so "Exclude bots" leaves payments (and those without a linked visit) as they are.
+const payFilters = ({ nobots, ...f }: Filters): Filters => f;
+
 function paymentsFrom(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
-  if (!hasFilters(ctx.filters)) {
+  const pf = payFilters(ctx.filters);
+  if (!hasFilters(pf)) {
     return { sql: `payments p WHERE p.site_id = ? AND p.ts >= ? AND p.ts < ?`, params: [ctx.site.id, from, to] };
   }
-  const f = filterSql(ctx.filters);
+  const f = filterSql(pf);
   return {
     sql: `payments p JOIN sessions s ON s.site_id = p.site_id AND s.id = p.session_id
           WHERE p.site_id = ? AND p.ts >= ? AND p.ts < ?${f.sql}`,
@@ -265,7 +269,7 @@ export async function breakdown(ctx: Ctx, dim: string, limit = 100): Promise<Bre
     const w = sessionsWhere(ctx);
     const pay = paymentsFrom(ctx);
     // Payments need the session columns even without filters.
-    const payJoin = hasFilters(ctx.filters)
+    const payJoin = hasFilters(payFilters(ctx.filters))
       ? pay
       : {
           sql: `payments p JOIN sessions s ON s.site_id = p.site_id AND s.id = p.session_id WHERE p.site_id = ? AND p.ts >= ? AND p.ts < ?`,

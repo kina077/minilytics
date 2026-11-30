@@ -61,5 +61,8 @@ describe('flagBotBursts', () => {
     const ctx = (filters: any) => ({ db: d1(db), site, range: { from: 0, to: NOW, granularity: 'day' as const }, filters, offset: 0 });
     expect((await overview(ctx({}) as any)).current.visitors).toBe(13);
     expect((await overview(ctx({ nobots: true }) as any)).current.visitors).toBe(1);
+    // A payment with no linked visit still counts.
+    db.prepare(`INSERT INTO payments (id, site_id, provider, ts, amount, currency, kind) VALUES ('p1', 'site1', 'stripe', ?, 900, 'USD', 'payment')`).run(T);
+    expect((await overview(ctx({ nobots: true }) as any)).current.revenue).toBe(900);
   });
 });

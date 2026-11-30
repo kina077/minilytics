@@ -92,6 +92,7 @@ const BURST = 30 * 60 * 1000;
  * each one page, 0 s and no goal, are a fleet with a normal user agent (real bounces never cluster
  * like that here). Rescans the last 3 h so a slot still filling up is counted again later.
  */
+// shortcut: no site_id in the WHERE, so this scans sessions (fine at a few thousand rows); loop per site if it grows.
 export async function flagBotBursts(db: D1Database, now = Date.now()) {
   const from = Math.floor((now - 3 * HOUR) / BURST) * BURST;
   const to = now - 10 * 60 * 1000; // newer visits may still send their first ping
