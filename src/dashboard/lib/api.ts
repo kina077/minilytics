@@ -86,6 +86,8 @@ export interface Query {
   to?: string;
   granularity?: string;
   filters: Filters;
+  /** Leave out visits flagged as bot bursts (the "Exclude bots" toggle). */
+  nobots?: boolean;
 }
 
 export function qs(q: Query, extra: Record<string, string | number> = {}) {
@@ -95,6 +97,7 @@ export function qs(q: Query, extra: Record<string, string | number> = {}) {
   if (q.to) p.set('to', q.to);
   if (q.granularity) p.set('granularity', q.granularity);
   if (Object.keys(q.filters).length) p.set('filters', JSON.stringify(q.filters));
+  if (q.nobots) p.set('nobots', '1');
   for (const [k, v] of Object.entries(extra)) p.set(k, String(v));
   return p.toString();
 }

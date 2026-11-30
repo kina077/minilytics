@@ -27,7 +27,7 @@ const SESSION_FILTERS = [
 
 type FilterKey = (typeof SESSION_FILTERS)[number] | 'page' | 'goal';
 /** `country: 'FR'` keeps only France; `'!country': ['DZ', 'US']` leaves those countries out. */
-export type Filters = Partial<Record<FilterKey, string> & Record<`!${FilterKey}`, string[]>>;
+export type Filters = Partial<Record<FilterKey, string> & Record<`!${FilterKey}`, string[]>> & { nobots?: true };
 
 const MAX_EXCLUDES = 20;
 
@@ -78,6 +78,7 @@ export function filterSql(f: Filters): { sql: string; params: unknown[] } {
       }
     }
   }
+  if (f.nobots) parts.push('s.bot = 0');
   for (const v of f['!page'] ?? []) {
     parts.push(`NOT EXISTS (SELECT 1 FROM events fe WHERE fe.site_id = s.site_id AND fe.session_id = s.id AND fe.type = 'pageview' AND fe.path = ?)`);
     params.push(v);
@@ -103,7 +104,7 @@ export function makeCtx(c: Context<AppEnv>): Ctx {
   const site = c.get('site');
   const q = c.req.query();
   const range = resolveRange(q, site.timezone, site.created_at);
-  return { db: c.env.DB, site, range, filters: parseFilters(q.filters), offset: tzOffset(site.timezone, range.to) };
+  return { db: c.env.DB, site, range, filters: q.nobots === '1' ? { ...parseFilters(q.filters), nobots: true } : parseFilters(q.filters), offset: tzOffset(site.timezone, range.to) };
 }
 
 function sessionsWhere(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {

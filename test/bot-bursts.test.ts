@@ -1,0 +1,65 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { flagBotBursts } from '../src/worker/bots';
+import type { Site } from '../src/worker/env';
+import { overview } from '../src/worker/stats';
+
+function schemaDb() {
+  const db = new DatabaseSync(':memory:');
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  return db;
+}
+
+function d1(db: DatabaseSync): D1Database {
+  const stmt = (sql: string, params: any[] = []) => ({
+    bind: (...p: any[]) => stmt(sql, p),
+    all: async () => ({ results: db.prepare(sql).all(...params) }),
+    first: async () => db.prepare(sql).all(...params)[0] ?? null,
+    run: async () => ({ results: db.prepare(sql).all(...params) }),
+    _all: () => ({ results: db.prepare(sql).all(...params) }),
+  });
+  return { prepare: (sql: string) => stmt(sql), batch: async (list: any[]) => list.map((s) => s._all()) } as unknown as D1Database;
+}
+
+const NOW = Date.UTC(2026, 10, 30, 21, 7);
+const T = Date.UTC(2026, 10, 30, 20, 42);
+let n = 0;
+function visit(db: DatabaseSync, o: { page?: string; os?: string; duration?: number; at?: number } = {}) {
+  db.prepare(
+    `INSERT INTO sessions (site_id, id, visitor_id, started_at, last_seen_at, duration, pageviews, entry_page, source, channel, browser, os)
+     VALUES ('site1', ?, ?, ?, ?, ?, 1, ?, 'Google', 'Organic Search', 'Chrome', ?)`,
+  ).run(`s${++n}`, `v${n}`, o.at ?? T, o.at ?? T, o.duration ?? 0, o.page ?? '/aftermarket/dictionary-words', o.os ?? 'Linux');
+}
+const flagged = (db: DatabaseSync) => db.prepare('SELECT id FROM sessions WHERE bot = 1').all().length;
+
+describe('flagBotBursts', () => {
+  it('flags a burst of one-page 0 s visits and leaves real visits alone', async () => {
+    const db = schemaDb();
+    for (let i = 0; i < 12; i++) visit(db);
+    visit(db, { duration: 40_000 }); // same page, but read it
+    visit(db, { page: '/drops' });
+    for (let i = 0; i < 9; i++) visit(db, { os: 'Windows' }); // 9 alike is under the bar
+    await flagBotBursts(d1(db), NOW);
+    expect(flagged(db)).toBe(12);
+  });
+
+  it('waits 10 minutes before judging a visit, since its first ping may still come', async () => {
+    const db = schemaDb();
+    for (let i = 0; i < 12; i++) visit(db, { at: NOW - 60_000 });
+    await flagBotBursts(d1(db), NOW);
+    expect(flagged(db)).toBe(0);
+  });
+
+  it('"Exclude bots" leaves flagged visits out of the numbers', async () => {
+    const db = schemaDb();
+    for (let i = 0; i < 12; i++) visit(db);
+    visit(db, { duration: 40_000 });
+    await flagBotBursts(d1(db), NOW);
+    const site = { id: 'site1', domain: 'example.com', timezone: 'UTC', currency: 'USD' } as Site;
+    const ctx = (filters: any) => ({ db: d1(db), site, range: { from: 0, to: NOW, granularity: 'day' as const }, filters, offset: 0 });
+    expect((await overview(ctx({}) as any)).current.visitors).toBe(13);
+    expect((await overview(ctx({ nobots: true }) as any)).current.visitors).toBe(1);
+  });
+});
