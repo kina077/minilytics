@@ -115,10 +115,10 @@ function sessionsWhere(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
   };
 }
 
-/** Payments in the period; with filters, only those credited to a matching visit. */
 // Bots never pay, so "Exclude bots" leaves payments (and those without a linked visit) as they are.
 const payFilters = ({ nobots, ...f }: Filters): Filters => f;
 
+/** Payments in the period; with filters, only those credited to a matching visit. */
 function paymentsFrom(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
   const pf = payFilters(ctx.filters);
   if (!hasFilters(pf)) {
@@ -367,8 +367,9 @@ function merge(visits: any[], revenue: any[]): BreakdownRow[] {
 /** Customers in the period, with where they came from (the "Journey" tab). */
 export async function customers(ctx: Ctx) {
   const { db, site, range } = ctx;
-  const f = filterSql(ctx.filters);
-  const join = hasFilters(ctx.filters) ? 'JOIN' : 'LEFT JOIN';
+  const pf = payFilters(ctx.filters);
+  const f = filterSql(pf);
+  const join = hasFilters(pf) ? 'JOIN' : 'LEFT JOIN';
   const res = await db
     .prepare(
       `SELECT p.id, p.ts, p.amount, p.currency, p.renewal, p.matched_by, p.email AS pay_email, p.name AS pay_name, p.visitor_id, p.session_id,
