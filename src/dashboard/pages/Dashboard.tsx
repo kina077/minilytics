@@ -39,10 +39,11 @@ const FILTER_LABELS: Record<string, { label: string; dim: string }> = {
 };
 
 export function Dashboard({ siteId }: { siteId: string }) {
-  const [q, update] = useQueryState(siteId);
+  const [urlQ, update] = useQueryState(siteId);
   const [reloadKey, setReloadKey] = useState(0);
   const [visitor, setVisitor] = useState<string | null>(null);
   const [hideBots, setHideBots] = usePref('ml_hide_bots', false);
+  const q = useMemo(() => (hideBots ? { ...urlQ, nobots: true } : urlQ), [urlQ, hideBots]);
   const [live, setLive] = useState(() => new URLSearchParams(window.location.search).get('live') === '1');
   // The toolbar sticks to the top; a 1px sentinel above it tells us when the page has scrolled under it.
   const sentinel = useRef<HTMLDivElement>(null);

@@ -1,6 +1,6 @@
 import { Hono, type Context, type Next } from 'hono';
 import { cors } from 'hono/cors';
-import { botStats, syncBots } from './bots';
+import { botStats, flagBotBursts, syncBots } from './bots';
 import { handleEvent } from './collect';
 import { forgetSite, type AppEnv, type Env, type Site } from './env';
 import { clearSession, currentUser, googleCallback, googleStart, isHosted, requireUser, setSession, siteAccessSql } from './auth';
@@ -366,5 +366,5 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(Promise.all([syncBots(env), pruneReplays(env.DB)])),
+  scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(Promise.all([syncBots(env), flagBotBursts(env.DB), pruneReplays(env.DB)])),
 };

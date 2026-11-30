@@ -27,7 +27,7 @@ const SESSION_FILTERS = [
 
 type FilterKey = (typeof SESSION_FILTERS)[number] | 'page' | 'goal';
 /** `country: 'FR'` keeps only France; `'!country': ['DZ', 'US']` leaves those countries out. */
-export type Filters = Partial<Record<FilterKey, string> & Record<`!${FilterKey}`, string[]>>;
+export type Filters = Partial<Record<FilterKey, string> & Record<`!${FilterKey}`, string[]>> & { nobots?: true };
 
 const MAX_EXCLUDES = 20;
 
@@ -78,6 +78,7 @@ export function filterSql(f: Filters): { sql: string; params: unknown[] } {
       }
     }
   }
+  if (f.nobots) parts.push('s.bot = 0');
   for (const v of f['!page'] ?? []) {
     parts.push(`NOT EXISTS (SELECT 1 FROM events fe WHERE fe.site_id = s.site_id AND fe.session_id = s.id AND fe.type = 'pageview' AND fe.path = ?)`);
     params.push(v);
@@ -103,7 +104,7 @@ export function makeCtx(c: Context<AppEnv>): Ctx {
   const site = c.get('site');
   const q = c.req.query();
   const range = resolveRange(q, site.timezone, site.created_at);
-  return { db: c.env.DB, site, range, filters: parseFilters(q.filters), offset: tzOffset(site.timezone, range.to) };
+  return { db: c.env.DB, site, range, filters: q.nobots === '1' ? { ...parseFilters(q.filters), nobots: true } : parseFilters(q.filters), offset: tzOffset(site.timezone, range.to) };
 }
 
 function sessionsWhere(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
@@ -114,12 +115,16 @@ function sessionsWhere(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
   };
 }
 
+// Bots never pay, so "Exclude bots" leaves payments (and those without a linked visit) as they are.
+const payFilters = ({ nobots, ...f }: Filters): Filters => f;
+
 /** Payments in the period; with filters, only those credited to a matching visit. */
 function paymentsFrom(ctx: Ctx, from = ctx.range.from, to = ctx.range.to) {
-  if (!hasFilters(ctx.filters)) {
+  const pf = payFilters(ctx.filters);
+  if (!hasFilters(pf)) {
     return { sql: `payments p WHERE p.site_id = ? AND p.ts >= ? AND p.ts < ?`, params: [ctx.site.id, from, to] };
   }
-  const f = filterSql(ctx.filters);
+  const f = filterSql(pf);
   return {
     sql: `payments p JOIN sessions s ON s.site_id = p.site_id AND s.id = p.session_id
           WHERE p.site_id = ? AND p.ts >= ? AND p.ts < ?${f.sql}`,
@@ -264,7 +269,7 @@ export async function breakdown(ctx: Ctx, dim: string, limit = 100): Promise<Bre
     const w = sessionsWhere(ctx);
     const pay = paymentsFrom(ctx);
     // Payments need the session columns even without filters.
-    const payJoin = hasFilters(ctx.filters)
+    const payJoin = hasFilters(payFilters(ctx.filters))
       ? pay
       : {
           sql: `payments p JOIN sessions s ON s.site_id = p.site_id AND s.id = p.session_id WHERE p.site_id = ? AND p.ts >= ? AND p.ts < ?`,
@@ -362,8 +367,9 @@ function merge(visits: any[], revenue: any[]): BreakdownRow[] {
 /** Customers in the period, with where they came from (the "Journey" tab). */
 export async function customers(ctx: Ctx) {
   const { db, site, range } = ctx;
-  const f = filterSql(ctx.filters);
-  const join = hasFilters(ctx.filters) ? 'JOIN' : 'LEFT JOIN';
+  const pf = payFilters(ctx.filters);
+  const f = filterSql(pf);
+  const join = hasFilters(pf) ? 'JOIN' : 'LEFT JOIN';
   const res = await db
     .prepare(
       `SELECT p.id, p.ts, p.amount, p.currency, p.renewal, p.matched_by, p.email AS pay_email, p.name AS pay_name, p.visitor_id, p.session_id,
