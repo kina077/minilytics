@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import RRPlayer from 'rrweb-player';
 import 'rrweb-player/dist/style.css';
 import { api } from '../lib/api';
-import { stripExtensions } from '../../replay/clean';
+import { squeezeHidden, stripExtensions } from '../../replay/clean';
 
 const LIVE_POLL_MS = 10_000;
 
@@ -30,6 +30,8 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
     let alive = true;
     let next = 0;
     const strip = stripExtensions(); // recordings made before the recorder dropped extension panels
+    const squeeze = squeezeHidden();
+    const prep = (e: any) => squeeze(strip(e));
     let timer: ReturnType<typeof setInterval> | undefined;
     let fitTimer: ReturnType<typeof setTimeout> | undefined;
     // rrweb-player sizes itself once on entering full screen and never after a rotation, so refit on every
@@ -53,7 +55,7 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
         next = r.next;
         player = new RRPlayer({
           target: box.current,
-          props: { events: r.events.map(strip), ...playerSize(box.current.clientWidth, false, 0, 0), autoPlay: true, skipInactive: true },
+          props: { events: r.events.map(prep), ...playerSize(box.current.clientWidth, false, 0, 0), autoPlay: true, skipInactive: true },
         }) as unknown as Instance;
         // The player fast-forwards each idle gap over ~5 s; jump straight to 1 s before the next action instead.
         player.addEventListener('skip-start', () =>
@@ -73,7 +75,7 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
               .then((more) => {
                 if (!alive || !player) return;
                 next = more.next;
-                for (const e of more.events) player.addEvent(strip(e));
+                for (const e of more.events) player.addEvent(prep(e));
               })
               .catch(() => {});
           }, LIVE_POLL_MS);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clean, maskText, replayPath, resumeFrom, stripExtensions } from '../src/replay/clean';
+import { clean, maskText, replayPath, resumeFrom, squeezeHidden, stripExtensions } from '../src/replay/clean';
 
 describe('replay masking', () => {
   it('hides emails in page text, keeps the rest', () => {
@@ -95,5 +95,22 @@ describe('extension panels are left out of replays', () => {
     expect(m.data.texts).toEqual([{ id: 6, value: 'ok' }]);
     expect(m.data.attributes).toEqual([]);
     expect(m.data.removes).toEqual([{ parentId: 5, id: 6 }]);
+  });
+});
+
+describe('time away from the page', () => {
+  it('squeezes the gap after ml-leave to 1 s, keeps normal idle time', () => {
+    const sq = squeezeHidden();
+    const ev = (type: number, t: number, data: any = {}) => ({ type, timestamp: t, data });
+    // 3342f500 (12-06): tab left at 5:00, back at 61:56; the player played the empty 57 min
+    const out = [
+      ev(3, 0, { source: 1 }),
+      ev(3, 30_000, { source: 3 }), // 30 s plain idle: left alone
+      ev(5, 300_000, { tag: 'ml-leave' }),
+      ev(3, 3_716_000, { source: 0 }), // page update while hidden: still away
+      ev(3, 3_726_000, { source: 1 }),
+      ev(3, 3_727_000, { source: 1 }),
+    ].map(sq).map((e) => e.timestamp);
+    expect(out).toEqual([0, 30_000, 300_000, 301_000, 302_000, 303_000]);
   });
 });
