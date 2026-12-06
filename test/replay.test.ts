@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clean, maskText, replayPath, resumeFrom } from '../src/replay/clean';
+import { clean, maskText, replayPath, resumeFrom, stripExtensions } from '../src/replay/clean';
 
 describe('replay masking', () => {
   it('hides emails in page text, keeps the rest', () => {
@@ -37,5 +37,59 @@ describe('one replay per visit', () => {
     expect(resumeFrom(null, 's1')).toBeUndefined();
     expect(resumeFrom('{bad', 's1')).toBeUndefined();
     expect(resumeFrom(saved, undefined)).toBeUndefined();
+  });
+});
+
+describe('extension panels are left out of replays', () => {
+  const el = (id: number, tagName: string, childNodes: any[] = [], extra: any = {}) => ({ type: 2, id, tagName, attributes: {}, childNodes, ...extra });
+  // The AITOPIA case (12-05): its panel hangs off <html> after <body>, styled by content-script CSS the replay never gets.
+  const snapshot = () => ({
+    type: 2,
+    timestamp: 1,
+    data: {
+      node: {
+        type: 0, id: 1, childNodes: [
+          el(2, 'html', [
+            el(3, 'head'),
+            el(4, 'body', [
+              el(5, 'div', [el(6, 'p')], { attributes: { id: '__nuxt' } }),
+              el(7, 'div', [el(8, 'link', [], { attributes: { href: 'chrome-extension://abc/x.css' }, isShadow: true })], { isShadowHost: true }),
+              el(9, 'img', [], { attributes: { src: 'moz-extension://abc/icon.png' } }),
+              el(12, 'merlin-floating-cta', [el(13, 'span')]),
+            ]),
+            el(10, 'div', [el(11, 'svg')], { attributes: { id: 'aitopia' } }),
+          ]),
+        ],
+      },
+    },
+  });
+  const ids = (n: any): number[] => [n.id, ...(n.childNodes ?? []).flatMap(ids)];
+
+  it('drops html children other than head/body, custom elements under body, extension-URL nodes and their shadow host; keeps the site', () => {
+    const e = stripExtensions()(snapshot());
+    expect(ids(e.data.node)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it('drops later changes inside a dropped panel and new panels added to html', () => {
+    const strip = stripExtensions();
+    strip(snapshot());
+    const m = strip({
+      type: 3,
+      timestamp: 2,
+      data: {
+        source: 0,
+        adds: [
+          { parentId: 10, nextId: null, node: el(20, 'span') },
+          { parentId: 2, nextId: null, node: el(21, 'grammarly-desktop-integration') },
+          { parentId: 5, nextId: null, node: el(22, 'button') },
+        ],
+        texts: [{ id: 11, value: 'x' }, { id: 6, value: 'ok' }],
+        attributes: [{ id: 10, attributes: { class: 'open' } }],
+        removes: [{ parentId: 10, id: 11 }, { parentId: 5, id: 6 }],
+      },
+    });
+    expect(m.data.adds.map((a: any) => a.node.id)).toEqual([22]);
+    expect(m.data.texts).toEqual([{ id: 6, value: 'ok' }]);
+    expect(m.data.attributes).toEqual([]);
+    expect(m.data.removes).toEqual([{ parentId: 5, id: 6 }]);
   });
 });

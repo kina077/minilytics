@@ -1,7 +1,7 @@
 /*! Minilytics session replay (DomainToolBelt). Loaded by public/js/script.js only on data-replay pages.
    Records with rrweb (MIT). Typed input and emails are masked in the browser; nothing is stored in cookies. */
 import { record } from '@rrweb/record';
-import { clean, maskText, replayPath, resumeFrom, type Ev } from './clean';
+import { clean, maskText, replayPath, resumeFrom, stripExtensions, type Ev } from './clean';
 
 const w = window as any;
 const me = document.currentScript as HTMLScriptElement;
@@ -83,9 +83,10 @@ function start() {
   seq = saved ? saved.seq : 0;
   path = saved ? saved.path : replayPath(location.hostname, location.pathname);
   started = Date.now();
+  const strip = stripExtensions();
   stop = record({
     emit(e: Ev) {
-      buf.push(clean(e));
+      buf.push(strip(clean(e)));
       // Send the first full page right away, then every 30 s or 300 events.
       if (e.type === 2 || buf.length >= 300) flush();
       if (Date.now() - started > MAX_MS) toggle(false);
