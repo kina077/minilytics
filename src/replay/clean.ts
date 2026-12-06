@@ -36,10 +36,11 @@ type N = { type: number; id: number; tagName?: string; attributes?: Record<strin
 
 /** Browser extensions add panels whose CSS never reaches the page DOM (content-script CSS), so a replay draws them
  *  unstyled over the site (a full-width icon, loose text). Returns a per-recording filter that drops them:
- *  any child of <html> other than <head>/<body>, and any element (or the shadow host around it) that loads an extension URL.
+ *  any child of <html> other than <head>/<body>, any custom element right under <body>, and any element (or the shadow host around it) that loads an extension URL.
  *  Used by the recorder and again by the player, so recordings stored before this also play clean. */
 export function stripExtensions() {
   let htmlId = -1;
+  let bodyId = -1;
   let dropped = new Set<number>();
   const extUrl = (n: N) => Object.values(n.attributes ?? {}).some((v) => typeof v === 'string' && EXT_URL.test(v));
   // Every id of a dropped subtree, so later changes inside it are dropped too.
@@ -50,6 +51,9 @@ export function stripExtensions() {
   /** Drops foreign nodes under `n`; true when `n` itself must go. `host`: the nearest shadow host above. */
   const walk = (n: N, parent: N | undefined, host?: { hit: boolean }): boolean => {
     if (n.tagName === 'html') htmlId = n.id;
+    if (n.tagName === 'body') bodyId = n.id;
+    // A custom element right under <body> (merlin-floating-cta, ...): the site's own markup has none there.
+    if (n.type === 2 && parent?.id === bodyId && n.tagName?.includes('-')) return true;
     if (n.type === 2 && parent?.id === htmlId && n.tagName !== 'head' && n.tagName !== 'body') return true;
     if (n.type === 2 && extUrl(n)) {
       if (host) host.hit = true; // inside a shadow root: the host goes, its unstyled shell would show too
@@ -66,6 +70,7 @@ export function stripExtensions() {
   return (e: Ev): Ev => {
     if (e.type === 2 && e.data?.node) {
       htmlId = -1;
+      bodyId = -1;
       dropped = new Set();
       walk(e.data.node, undefined);
     } else if (e.type === 3 && e.data?.source === 0) {

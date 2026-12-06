@@ -55,6 +55,7 @@ describe('extension panels are left out of replays', () => {
               el(5, 'div', [el(6, 'p')], { attributes: { id: '__nuxt' } }),
               el(7, 'div', [el(8, 'link', [], { attributes: { href: 'chrome-extension://abc/x.css' }, isShadow: true })], { isShadowHost: true }),
               el(9, 'img', [], { attributes: { src: 'moz-extension://abc/icon.png' } }),
+              el(12, 'merlin-floating-cta', [el(13, 'span')]),
             ]),
             el(10, 'div', [el(11, 'svg')], { attributes: { id: 'aitopia' } }),
           ]),
@@ -64,7 +65,7 @@ describe('extension panels are left out of replays', () => {
   });
   const ids = (n: any): number[] => [n.id, ...(n.childNodes ?? []).flatMap(ids)];
 
-  it('drops html children other than head/body, extension-URL nodes and their shadow host; keeps the site', () => {
+  it('drops html children other than head/body, custom elements under body, extension-URL nodes and their shadow host; keeps the site', () => {
     const e = stripExtensions()(snapshot());
     expect(ids(e.data.node)).toEqual([1, 2, 3, 4, 5, 6]);
   });
