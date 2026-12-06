@@ -77,6 +77,7 @@ export function stripExtensions() {
         }
         return true;
       });
+      d.removes = (d.removes ?? []).filter((r: { id: number }) => !dropped.has(r.id));
       d.texts = (d.texts ?? []).filter((t: { id: number }) => !dropped.has(t.id));
       d.attributes = (d.attributes ?? []).filter((t: { id: number }) => !dropped.has(t.id));
     }

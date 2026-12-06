@@ -83,11 +83,12 @@ describe('extension panels are left out of replays', () => {
         ],
         texts: [{ id: 11, value: 'x' }, { id: 6, value: 'ok' }],
         attributes: [{ id: 10, attributes: { class: 'open' } }],
-        removes: [],
+        removes: [{ parentId: 10, id: 11 }, { parentId: 5, id: 6 }],
       },
     });
     expect(m.data.adds.map((a: any) => a.node.id)).toEqual([22]);
     expect(m.data.texts).toEqual([{ id: 6, value: 'ok' }]);
     expect(m.data.attributes).toEqual([]);
+    expect(m.data.removes).toEqual([{ parentId: 5, id: 6 }]);
   });
 });
