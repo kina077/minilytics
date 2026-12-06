@@ -41,6 +41,7 @@ type N = { type: number; id: number; tagName?: string; attributes?: Record<strin
 export function stripExtensions() {
   let htmlId = -1;
   let bodyId = -1;
+  let inSnapshot = false; // only the page's own <html>/<body>: an iframe document added later has its own
   let dropped = new Set<number>();
   const extUrl = (n: N) => Object.values(n.attributes ?? {}).some((v) => typeof v === 'string' && EXT_URL.test(v));
   // Every id of a dropped subtree, so later changes inside it are dropped too.
@@ -50,8 +51,8 @@ export function stripExtensions() {
   };
   /** Drops foreign nodes under `n`; true when `n` itself must go. `host`: the nearest shadow host above. */
   const walk = (n: N, parent: N | undefined, host?: { hit: boolean }): boolean => {
-    if (n.tagName === 'html') htmlId = n.id;
-    if (n.tagName === 'body') bodyId = n.id;
+    if (inSnapshot && n.tagName === 'html' && htmlId < 0) htmlId = n.id;
+    if (inSnapshot && n.tagName === 'body' && bodyId < 0) bodyId = n.id;
     // A custom element right under <body> (merlin-floating-cta, ...): the site's own markup has none there.
     if (n.type === 2 && parent?.id === bodyId && n.tagName?.includes('-')) return true;
     if (n.type === 2 && parent?.id === htmlId && n.tagName !== 'head' && n.tagName !== 'body') return true;
@@ -72,7 +73,9 @@ export function stripExtensions() {
       htmlId = -1;
       bodyId = -1;
       dropped = new Set();
+      inSnapshot = true;
       walk(e.data.node, undefined);
+      inSnapshot = false;
     } else if (e.type === 3 && e.data?.source === 0) {
       const d = e.data;
       d.adds = (d.adds ?? []).filter((a: { parentId: number; node: N }) => {

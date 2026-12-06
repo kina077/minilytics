@@ -80,14 +80,18 @@ describe('extension panels are left out of replays', () => {
         adds: [
           { parentId: 10, nextId: null, node: el(20, 'span') },
           { parentId: 2, nextId: null, node: el(21, 'grammarly-desktop-integration') },
+          // a 1x1 iframe's document attached on load: its own html/body must not replace the page's
+          { parentId: 30, nextId: null, node: { type: 0, id: 31, childNodes: [el(32, 'html', [el(33, 'body')])] } },
           { parentId: 5, nextId: null, node: el(22, 'button') },
+          { parentId: 2, nextId: null, node: el(23, 'div', [], { attributes: { id: 'late-panel' } }) },
+          { parentId: 4, nextId: null, node: el(24, 'merlin-floating-cta') },
         ],
         texts: [{ id: 11, value: 'x' }, { id: 6, value: 'ok' }],
         attributes: [{ id: 10, attributes: { class: 'open' } }],
         removes: [{ parentId: 10, id: 11 }, { parentId: 5, id: 6 }],
       },
     });
-    expect(m.data.adds.map((a: any) => a.node.id)).toEqual([22]);
+    expect(m.data.adds.map((a: any) => a.node.id)).toEqual([31, 22]);
     expect(m.data.texts).toEqual([{ id: 6, value: 'ok' }]);
     expect(m.data.attributes).toEqual([]);
     expect(m.data.removes).toEqual([{ parentId: 5, id: 6 }]);
