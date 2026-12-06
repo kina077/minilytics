@@ -92,3 +92,20 @@ export function stripExtensions() {
     return e;
   };
 }
+
+/** Time the tab was hidden or left (after the recorder's `ml-leave` mark, until the visitor acts or a page loads again)
+ *  holds nothing to watch, and rrweb's skip-inactive can miss a gap it lands inside. Squeeze each such gap to 1 s. */
+export function squeezeHidden() {
+  let shift = 0;
+  let hidden = false;
+  let last = 0;
+  return (e: Ev): Ev => {
+    const gap = e.timestamp - last;
+    last = e.timestamp;
+    if (hidden && gap > 1000) shift += gap - 1000;
+    if (e.type === 5 && e.data?.tag === 'ml-leave') hidden = true;
+    else if (e.type === 4 || (e.type === 3 && e.data?.source >= 1 && e.data?.source <= 5)) hidden = false;
+    e.timestamp -= shift;
+    return e;
+  };
+}
