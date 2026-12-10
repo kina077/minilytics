@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import RRPlayer from 'rrweb-player';
 import 'rrweb-player/dist/style.css';
 import { api } from '../lib/api';
-import { squeezeHidden, stripExtensions } from '../../replay/clean';
+import { endMark, squeezeHidden, stripExtensions } from '../../replay/clean';
 
 const LIVE_POLL_MS = 10_000;
 
@@ -55,7 +55,7 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
         next = r.next;
         player = new RRPlayer({
           target: box.current,
-          props: { events: r.events.map(prep), ...playerSize(box.current.clientWidth, false, 0, 0), autoPlay: true, skipInactive: true },
+          props: { events: endMark(r.events.map(prep)), ...playerSize(box.current.clientWidth, false, 0, 0), autoPlay: true, skipInactive: true },
         }) as unknown as Instance;
         // The player fast-forwards each idle gap over ~5 s; jump straight to 1 s before the next action instead.
         player.addEventListener('skip-start', () =>
