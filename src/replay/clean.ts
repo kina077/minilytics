@@ -109,3 +109,9 @@ export function squeezeHidden() {
     return e;
   };
 }
+
+/** rrweb's skip-inactive only fast-forwards to a later user action, so an idle stretch with none after it (2b4adf48:
+ *  18 min with no events, then the page was left) plays at normal speed. A no-op input at the end (rrweb ignores
+ *  id -1) gives it one to skip to. */
+export const endMark = (events: Ev[]): Ev[] =>
+  events.length ? [...events, { type: 3, data: { source: 5, id: -1, text: '', isChecked: false }, timestamp: events[events.length - 1].timestamp }] : events;

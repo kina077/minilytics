@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clean, maskText, replayPath, resumeFrom, squeezeHidden, stripExtensions } from '../src/replay/clean';
+import { clean, endMark, maskText, replayPath, resumeFrom, squeezeHidden, stripExtensions } from '../src/replay/clean';
 
 describe('replay masking', () => {
   it('hides emails in page text, keeps the rest', () => {
@@ -112,5 +112,13 @@ describe('time away from the page', () => {
       ev(3, 3_727_000, { source: 1 }),
     ].map(sq).map((e) => e.timestamp);
     expect(out).toEqual([0, 30_000, 300_000, 301_000, 302_000, 303_000]);
+  });
+});
+
+describe('replay end mark', () => {
+  it('adds a no-op input at the last event time so skip-inactive has somewhere to jump', () => {
+    const out = endMark([{ type: 2, timestamp: 0, data: {} }, { type: 5, timestamp: 1_119_800, data: { tag: 'ml-leave' } }]);
+    expect(out.at(-1)).toEqual({ type: 3, timestamp: 1_119_800, data: { source: 5, id: -1, text: '', isChecked: false } });
+    expect(endMark([])).toEqual([]);
   });
 });
