@@ -26,11 +26,11 @@ function d1(db: DatabaseSync): D1Database {
 const NOW = Date.UTC(2026, 10, 30, 21, 7);
 const T = Date.UTC(2026, 10, 30, 20, 42);
 let n = 0;
-function visit(db: DatabaseSync, o: { page?: string; os?: string; duration?: number; at?: number } = {}) {
+function visit(db: DatabaseSync, o: { page?: string; os?: string; duration?: number; at?: number; city?: string; referrer?: string | null } = {}) {
   db.prepare(
-    `INSERT INTO sessions (site_id, id, visitor_id, started_at, last_seen_at, duration, pageviews, entry_page, source, channel, browser, os)
-     VALUES ('site1', ?, ?, ?, ?, ?, 1, ?, 'Google', 'Organic Search', 'Chrome', ?)`,
-  ).run(`s${++n}`, `v${n}`, o.at ?? T, o.at ?? T, o.duration ?? 0, o.page ?? '/aftermarket/dictionary-words', o.os ?? 'Linux');
+    `INSERT INTO sessions (site_id, id, visitor_id, started_at, last_seen_at, duration, pageviews, entry_page, source, channel, browser, os, city, referrer)
+     VALUES ('site1', ?, ?, ?, ?, ?, 1, ?, 'Google', 'Organic Search', 'Chrome', ?, ?, ?)`,
+  ).run(`s${++n}`, `v${n}`, o.at ?? T, o.at ?? T, o.duration ?? 0, o.page ?? '/aftermarket/dictionary-words', o.os ?? 'Linux', o.city ?? null, o.referrer === undefined ? 'https://www.google.com/' : o.referrer);
 }
 const flagged = (db: DatabaseSync) => db.prepare('SELECT id FROM sessions WHERE bot = 1').all().length;
 
@@ -43,6 +43,16 @@ describe('flagBotBursts', () => {
     for (let i = 0; i < 9; i++) visit(db, { os: 'Windows' }); // 9 alike is under the bar
     await flagBotBursts(d1(db), NOW);
     expect(flagged(db)).toBe(12);
+  });
+
+  it('flags 5+ no-referrer visits from one city on different pages', async () => {
+    const db = schemaDb();
+    for (let i = 0; i < 5; i++) visit(db, { page: `/domain/n${i}.com`, city: 'Ashburn', referrer: null });
+    for (let i = 0; i < 4; i++) visit(db, { page: `/domain/m${i}.com`, city: 'Boston', referrer: null }); // 4 is under the bar
+    for (let i = 0; i < 6; i++) visit(db, { page: `/domain/g${i}.com`, city: 'Paris' }); // came from Google: people
+    visit(db, { page: '/domain/x.com', city: 'Ashburn', referrer: null, duration: 30_000 }); // read the page
+    await flagBotBursts(d1(db), NOW);
+    expect(flagged(db)).toBe(5);
   });
 
   it('waits 10 minutes before judging a visit, since its first ping may still come', async () => {

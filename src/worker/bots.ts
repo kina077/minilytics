@@ -88,23 +88,33 @@ export async function syncBots(env: Env, now = Date.now()) {
 const BURST = 30 * 60 * 1000;
 
 /**
- * Cron: flag bot bursts. 10+ visits in one 30-minute slot that share entry page, OS and browser,
- * each one page, 0 s and no goal, are a fleet with a normal user agent (real bounces never cluster
- * like that here). Rescans the last 3 h so a slot still filling up is counted again later.
+ * Cron: flag bot bursts. Each one page, 0 s and no goal, in one 30-minute slot:
+ * - 10+ visits sharing entry page, OS and browser (a fleet hitting one page), or
+ * - 5+ visits with no referrer sharing city, OS and browser (a fleet walking many pages from
+ *   one data center, e.g. 12-14 Ashburn Linux Chrome on 42 different /domain/ pages).
+ * Real bounces never cluster like that here (checked on all history 12-14). Rescans the last 3 h
+ * so a slot still filling up is counted again later.
  */
 // shortcut: no site_id in the WHERE, so this scans sessions (fine at a few thousand rows); loop per site if it grows.
 export async function flagBotBursts(db: D1Database, now = Date.now()) {
   const from = Math.floor((now - 3 * HOUR) / BURST) * BURST;
   const to = now - 10 * 60 * 1000; // newer visits may still send their first ping
   const zero = 'pageviews <= 1 AND duration = 0 AND goals = 0 AND started_at >= ? AND started_at < ?';
-  const key = `site_id, COALESCE(entry_page, ''), COALESCE(os, ''), COALESCE(browser, ''), started_at / ${BURST}`;
-  await db
-    .prepare(
-      `UPDATE sessions SET bot = 1 WHERE bot = 0 AND ${zero}
-       AND (${key}) IN (SELECT ${key} FROM sessions WHERE ${zero} GROUP BY 1, 2, 3, 4, 5 HAVING COUNT(*) >= 10)`,
-    )
-    .bind(from, to, from, to)
-    .run();
+  const rules = [
+    { key: 'entry_page', where: zero, min: 10 },
+    { key: 'city', where: `${zero} AND referrer IS NULL AND city IS NOT NULL`, min: 5 },
+  ];
+  await db.batch(
+    rules.map(({ key, where, min }) => {
+      const k = `site_id, COALESCE(${key}, ''), COALESCE(os, ''), COALESCE(browser, ''), started_at / ${BURST}`;
+      return db
+        .prepare(
+          `UPDATE sessions SET bot = 1 WHERE bot = 0 AND ${where}
+           AND (${k}) IN (SELECT ${k} FROM sessions WHERE ${where} GROUP BY 1, 2, 3, 4, 5 HAVING COUNT(*) >= ${min})`,
+        )
+        .bind(from, to, from, to);
+    }),
+  );
 }
 
 /** Bots in the period: page requests ("visits") and distinct pages per bot. */
