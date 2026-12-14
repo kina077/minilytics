@@ -1,6 +1,6 @@
 import { Hono, type Context, type Next } from 'hono';
 import { cors } from 'hono/cors';
-import { botStats, flagBotBursts, syncBots } from './bots';
+import { botBursts, botStats, flagBotBursts, syncBots } from './bots';
 import { handleEvent } from './collect';
 import { forgetSite, type AppEnv, type Env, type Site } from './env';
 import { clearSession, currentUser, googleCallback, googleStart, isHosted, requireUser, setSession, siteAccessSql } from './auth';
@@ -286,7 +286,8 @@ app.post('/api/sites/:id/pending-payments', async (c) => {
 app.post('/api/sites/:id/rematch', async (c) => c.json(await rematchPayments(c.env.DB, c.get('site'))));
 app.get('/api/sites/:id/bots', async (c) => {
   const { site, range } = makeCtx(c);
-  return c.json(await botStats(c.env, site.id, range.from, range.to));
+  const [stats, bursts] = await Promise.all([botStats(c.env, site.id, range.from, range.to), botBursts(c.env.DB, site.id, range.from, range.to)]);
+  return c.json({ ...stats, bursts });
 });
 app.get('/api/sites/:id/realtime', async (c) => c.json(await realtime(c.env.DB, c.get('site'))));
 app.get('/api/sites/:id/customers', async (c) => c.json(await customers(makeCtx(c))));

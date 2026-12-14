@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { flagBotBursts } from '../src/worker/bots';
+import { botBursts, flagBotBursts } from '../src/worker/bots';
 import type { Site } from '../src/worker/env';
 import { overview } from '../src/worker/stats';
 
@@ -53,6 +53,16 @@ describe('flagBotBursts', () => {
     visit(db, { page: '/domain/x.com', city: 'Ashburn', referrer: null, duration: 30_000 }); // read the page
     await flagBotBursts(d1(db), NOW);
     expect(flagged(db)).toBe(5);
+  });
+
+  it('lists flagged visits per slot, place and browser for the Suspected bots panel', async () => {
+    const db = schemaDb();
+    for (let i = 0; i < 5; i++) visit(db, { page: `/domain/n${i}.com`, city: 'Ashburn', referrer: null });
+    visit(db, { duration: 40_000 });
+    await flagBotBursts(d1(db), NOW);
+    expect(await botBursts(d1(db), 'site1', 0, NOW)).toEqual([
+      { at: Math.floor(T / 1_800_000) * 1_800_000, country: null, city: 'Ashburn', browser: 'Chrome', os: 'Linux', visits: 5, pages: 5, page: '/domain/n0.com' },
+    ]);
   });
 
   it('waits 10 minutes before judging a visit, since its first ping may still come', async () => {
