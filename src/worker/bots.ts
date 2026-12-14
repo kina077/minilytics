@@ -117,6 +117,20 @@ export async function flagBotBursts(db: D1Database, now = Date.now()) {
   );
 }
 
+/** Visits flagged by flagBotBursts in the period, one row per 30-minute slot + place + browser. */
+export async function botBursts(db: D1Database, siteId: string, from: number, to: number) {
+  const r = await db
+    .prepare(
+      `SELECT (started_at / ${BURST}) * ${BURST} AS at, country, city, browser, os, COUNT(*) AS visits,
+         COUNT(DISTINCT entry_page) AS pages, MIN(entry_page) AS page
+       FROM sessions WHERE site_id = ? AND bot = 1 AND started_at >= ? AND started_at < ?
+       GROUP BY 1, 2, 3, 4, 5 ORDER BY at DESC, visits DESC LIMIT 100`,
+    )
+    .bind(siteId, from, to)
+    .all<{ at: number; country: string | null; city: string | null; browser: string | null; os: string | null; visits: number; pages: number; page: string | null }>();
+  return r.results;
+}
+
 /** Bots in the period: page requests ("visits") and distinct pages per bot. */
 export async function botStats(env: Env, siteId: string, from: number, to: number) {
   if (!env.CF_ANALYTICS_TOKEN || !env.CF_ZONE_ID) return { configured: false, bots: [] };
