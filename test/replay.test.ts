@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { frameEvent } from '../src/replay/canvas';
 import { clean, endMark, maskText, replayPath, resumeFrom, squeezeHidden, stripExtensions } from '../src/replay/clean';
 
 describe('replay masking', () => {
@@ -56,6 +57,7 @@ describe('extension panels are left out of replays', () => {
               el(7, 'div', [el(8, 'link', [], { attributes: { href: 'chrome-extension://abc/x.css' }, isShadow: true })], { isShadowHost: true }),
               el(9, 'img', [], { attributes: { src: 'moz-extension://abc/icon.png' } }),
               el(12, 'merlin-floating-cta', [el(13, 'span')]),
+              el(14, 'flutter-view', [el(15, 'flt-glass-pane')]), // a Flutter web app is the page itself
             ]),
             el(10, 'div', [el(11, 'svg')], { attributes: { id: 'aitopia' } }),
           ]),
@@ -67,7 +69,7 @@ describe('extension panels are left out of replays', () => {
 
   it('drops html children other than head/body, custom elements under body, extension-URL nodes and their shadow host; keeps the site', () => {
     const e = stripExtensions()(snapshot());
-    expect(ids(e.data.node)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(ids(e.data.node)).toEqual([1, 2, 3, 4, 5, 6, 14, 15]);
   });
   it('drops later changes inside a dropped panel and new panels added to html', () => {
     const strip = stripExtensions();
@@ -120,5 +122,16 @@ describe('replay end mark', () => {
     const out = endMark([{ type: 2, timestamp: 0, data: {} }, { type: 5, timestamp: 1_119_800, data: { tag: 'ml-leave' } }]);
     expect(out.at(-1)).toEqual({ type: 3, timestamp: 1_119_800, data: { source: 5, id: -1, text: '', isChecked: false } });
     expect(endMark([])).toEqual([]);
+  });
+});
+
+describe('canvas frames (Flutter web)', () => {
+  it('sends a frame as a background image on the canvas, a plain style change the player draws without running scripts', () => {
+    const e = frameEvent(58, 'AAAA', 'image/webp', 5);
+    expect(e).toEqual({
+      type: 3,
+      timestamp: 5,
+      data: { source: 0, texts: [], removes: [], adds: [], attributes: [{ id: 58, attributes: { style: { 'background-image': 'url(data:image/webp;base64,AAAA)', 'background-size': '100% 100%' } } }] },
+    });
   });
 });

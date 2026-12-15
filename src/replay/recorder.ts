@@ -1,12 +1,15 @@
 /*! Minilytics session replay (DomainToolBelt). Loaded by public/js/script.js only on data-replay pages.
    Records with rrweb (MIT). Typed input and emails are masked in the browser; nothing is stored in cookies. */
 import { record } from '@rrweb/record';
+import { watchCanvases } from './canvas';
 import { clean, maskText, replayPath, resumeFrom, stripExtensions, type Ev } from './clean';
 
 const w = window as any;
 const me = document.currentScript as HTMLScriptElement;
 const site = me.getAttribute('data-website-id') || '';
 const endpoint = me.getAttribute('data-api') || '';
+// Canvas apps (Flutter web): also send what the canvas shows, see canvas.ts.
+const canvas = me.hasAttribute('data-canvas');
 const MAX_CHUNKS = 200; // the Worker refuses more anyway
 const MAX_MS = 30 * 60_000;
 // One replay per visit: sessionStorage keeps it across page loads in this tab and dies with the tab.
@@ -14,6 +17,7 @@ const MAX_MS = 30 * 60_000;
 const KEY = 'ml_replay';
 
 let stop: (() => void) | undefined;
+let stopCanvas: (() => void) | undefined;
 let buf: Ev[] = [];
 let rid = '';
 let seq = 0;
@@ -39,7 +43,8 @@ function flush(end = false) {
   if (ignored()) {
     buf = [];
     stop?.();
-    stop = undefined;
+    stopCanvas?.();
+    stop = stopCanvas = undefined;
     return;
   }
   // Past the cap nothing more is sent, so stop buffering too (memory on long visits).
@@ -98,6 +103,17 @@ function start() {
     slimDOMOptions: 'all',
     sampling: { mousemove: 100, scroll: 150, input: 'last', media: 800 },
   });
+  // Each frame goes out on its own (one frame can be ~100 KB; the Worker refuses parts over 512 KB).
+  if (canvas)
+    stopCanvas = watchCanvases(
+      (c) => record.mirror.getId(c),
+      (e) => {
+        if (!stop) return;
+        flush();
+        buf.push(e);
+        flush();
+      },
+    );
 }
 
 /** Called by the tracker on every page change: record on replay pages, stop elsewhere. */
@@ -105,7 +121,8 @@ function toggle(on: boolean) {
   if (on) return start();
   if (!stop) return;
   stop();
-  stop = undefined;
+  stopCanvas?.();
+  stop = stopCanvas = undefined;
   flush(true);
   rid = '';
 }

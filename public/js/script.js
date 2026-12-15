@@ -15,6 +15,8 @@
   var excluded = (script.getAttribute('data-exclude') || '').split(',').filter(Boolean);
   // DomainToolBelt: session replay only on these path prefixes, e.g. data-replay="/pricing,/login".
   var replayPaths = (script.getAttribute('data-replay') || '').split(',').filter(Boolean);
+  // Apps drawn on a canvas (Flutter web): data-replay-canvas also records what the canvas shows.
+  var replayCanvas = script.hasAttribute('data-replay-canvas');
   // Returns the matching prefix (e.g. "/dashboard") or ''.
   function prefixIn(list, p) {
     for (var i = 0; i < list.length; i++) if (p === list[i] || p.indexOf(list[i] + '/') === 0) return list[i];
@@ -165,6 +167,7 @@
     s.src = new URL('/js/replay.js', script.src).href;
     s.setAttribute('data-website-id', siteId);
     s.setAttribute('data-api', new URL('/r', endpoint).href);
+    if (replayCanvas) s.setAttribute('data-canvas', '');
     s.onload = replay;
     d.head.appendChild(s);
   }
