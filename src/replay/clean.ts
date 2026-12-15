@@ -54,7 +54,8 @@ export function stripExtensions() {
     if (inSnapshot && n.tagName === 'html' && htmlId < 0) htmlId = n.id;
     if (inSnapshot && n.tagName === 'body' && bodyId < 0) bodyId = n.id;
     // A custom element right under <body> (merlin-floating-cta, ...): the site's own markup has none there.
-    if (n.type === 2 && parent?.id === bodyId && n.tagName?.includes('-')) return true;
+    // Flutter web's own elements (flutter-view, flt-*) are the page itself.
+    if (n.type === 2 && parent?.id === bodyId && n.tagName?.includes('-') && !/^(flutter|flt)-/.test(n.tagName)) return true;
     if (n.type === 2 && parent?.id === htmlId && n.tagName !== 'head' && n.tagName !== 'body') return true;
     if (n.type === 2 && extUrl(n)) {
       if (host) host.hit = true; // inside a shadow root: the host goes, its unstyled shell would show too
