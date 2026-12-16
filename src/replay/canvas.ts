@@ -3,11 +3,13 @@ import type { Ev } from './clean';
 /** Canvas frames for apps that paint everything on a canvas (Flutter web: the page is one canvas inside a shadow
  *  root, which rrweb's own canvas recording never finds). Turned on per site with data-replay-canvas on the tracker.
  *  Every TICK the canvas is compared on a small thumbnail; once a new picture has held still for one tick it is sent
- *  as one image (animations are skipped, a still page costs nothing). Nothing is sent while a text field has focus,
+ *  as one image (a still page costs nothing). A screen that never holds still (a loading spinner, a long scroll) is
+ *  sent every MAX_WAIT, so the replay doesn't freeze on its last still picture. Nothing is sent while a text field has focus,
  *  so typed text stays hidden like everywhere else. */
 const TICK = 500;
 const MAX_W = 720; // replay frames are scaled down to this width (phone canvases are ~1080 px)
 const THUMB_W = 160;
+const MAX_WAIT = 2000; // a screen that keeps moving (a spinner, a long scroll) still gets a frame this often
 
 export function deepCanvases(root: Document | ShadowRoot, out: HTMLCanvasElement[] = []): HTMLCanvasElement[] {
   root.querySelectorAll('*').forEach((el) => {
@@ -55,7 +57,7 @@ export const frameEvent = (id: number, base64: string, type: string, timestamp: 
 
 /** Starts sending frames through `send`; returns stop. `idOf`: rrweb's node id for the canvas (-1 before it is recorded). */
 export function watchCanvases(idOf: (c: HTMLCanvasElement) => number, send: (e: Ev) => void): () => void {
-  type S = { last?: Uint8ClampedArray; sent?: Uint8ClampedArray };
+  type S = { last?: Uint8ClampedArray; sent?: Uint8ClampedArray; since?: number };
   const state = new Map<number, S>();
   const thumb = document.createElement('canvas');
   const tctx = thumb.getContext('2d', { willReadFrequently: true })!;
@@ -79,7 +81,10 @@ export function watchCanvases(idOf: (c: HTMLCanvasElement) => number, send: (e: 
         state.set(id, s);
         const still = same(px, s.last);
         s.last = px;
-        if (!still || same(px, s.sent)) {
+        const unsent = !same(px, s.sent);
+        if (!unsent) s.since = undefined;
+        else s.since ??= Date.now();
+        if (!unsent || (!still && Date.now() - s.since! < MAX_WAIT)) {
           bmp.close();
           continue;
         }
@@ -93,6 +98,7 @@ export function watchCanvases(idOf: (c: HTMLCanvasElement) => number, send: (e: 
         if (b && b.type !== 'image/webp') b = await blob(big, 'image/jpeg', 0.7);
         if (!b) continue;
         s.sent = px;
+        s.since = undefined;
         send(frameEvent(id, toBase64(await b.arrayBuffer()), b.type, Date.now()));
       }
     } catch {
