@@ -115,6 +115,13 @@ describe('time away from the page', () => {
     ].map(sq).map((e) => e.timestamp);
     expect(out).toEqual([0, 30_000, 300_000, 301_000, 302_000, 303_000]);
   });
+  it('squeezes a gap over 10 min with no ml-leave (a frozen phone tab), keeps 9 min of idle', () => {
+    const sq = squeezeHidden();
+    const ev = (t: number, source: number) => ({ type: 3, timestamp: 1_000_000 + t, data: { source } });
+    // ee5ee49c (12-16): snapshot, then nothing until a resize and ml-leave 2 h later
+    const out = [ev(0, 0), ev(540_000, 3), ev(7_380_000, 4)].map(sq).map((e) => e.timestamp - 1_000_000);
+    expect(out).toEqual([0, 540_000, 541_000]);
+  });
 });
 
 describe('replay end mark', () => {

@@ -95,15 +95,19 @@ export function stripExtensions() {
 }
 
 /** Time the tab was hidden or left (after the recorder's `ml-leave` mark, until the visitor acts or a page loads again)
- *  holds nothing to watch, and rrweb's skip-inactive can miss a gap it lands inside. Squeeze each such gap to 1 s. */
+ *  holds nothing to watch, and rrweb's skip-inactive can miss a gap it lands inside. Squeeze each such gap to 1 s.
+ *  So is any gap over AWAY with no event at all: a phone can freeze a background tab before its ml-leave goes out. */
+const AWAY = 10 * 60_000;
+
 export function squeezeHidden() {
   let shift = 0;
   let hidden = false;
   let last = 0;
   return (e: Ev): Ev => {
     const gap = e.timestamp - last;
+    const first = !last;
     last = e.timestamp;
-    if (hidden && gap > 1000) shift += gap - 1000;
+    if ((hidden && gap > 1000) || (!first && gap > AWAY)) shift += gap - 1000;
     if (e.type === 5 && e.data?.tag === 'ml-leave') hidden = true;
     else if (e.type === 4 || (e.type === 3 && e.data?.source >= 1 && e.data?.source <= 5)) hidden = false;
     e.timestamp -= shift;
