@@ -30,6 +30,11 @@ const same = (a?: Uint8ClampedArray, b?: Uint8ClampedArray) => {
   return true;
 };
 
+const blank = (px: Uint8ClampedArray) => {
+  for (let i = 3; i < px.length; i += 4) if (px[i]) return false;
+  return true;
+};
+
 function toBase64(buf: ArrayBuffer) {
   const bytes = new Uint8Array(buf);
   let s = '';
@@ -55,59 +60,88 @@ export const frameEvent = (id: number, base64: string, type: string, timestamp: 
   },
 });
 
-/** Starts sending frames through `send`; returns stop. `idOf`: rrweb's node id for the canvas (-1 before it is recorded). */
+/** Starts sending frames through `send`; returns stop. `idOf`: rrweb's node id for the canvas (-1 before it is recorded).
+ *  Each canvas is copied right after the page draws a frame (inside its requestAnimationFrame callback): a WebGL canvas
+ *  (Flutter on Firefox) is blank once the browser has shown it, so reading it later gives nothing. A canvas not drawn
+ *  since the last tick hasn't changed. */
 export function watchCanvases(idOf: (c: HTMLCanvasElement) => number, send: (e: Ev) => void): () => void {
-  type S = { last?: Uint8ClampedArray; sent?: Uint8ClampedArray; since?: number };
-  const state = new Map<number, S>();
+  type S = { copy: HTMLCanvasElement; fresh: boolean; last?: Uint8ClampedArray; sent?: Uint8ClampedArray; since?: number };
+  const state = new Map<HTMLCanvasElement, S>();
   const thumb = document.createElement('canvas');
   const tctx = thumb.getContext('2d', { willReadFrequently: true })!;
-  const big = document.createElement('canvas');
-  const bctx = big.getContext('2d')!;
+  // Not drawn since the last tick: unchanged, so it counts as still.
+  let want = true;
   let busy = false;
+
+  function grab(c: HTMLCanvasElement) {
+    if (idOf(c) < 0 || !c.width || !c.height) return;
+    let s = state.get(c);
+    if (!s) state.set(c, (s = { copy: document.createElement('canvas'), fresh: false }));
+    const scale = Math.min(1, MAX_W / c.width);
+    s.copy.width = Math.round(c.width * scale);
+    s.copy.height = Math.round(c.height * scale);
+    try {
+      s.copy.getContext('2d')!.drawImage(c, 0, 0, s.copy.width, s.copy.height);
+      s.fresh = true;
+    } catch {
+      // a tainted or lost canvas: skip it this frame
+    }
+  }
+
+  const w = window as any;
+  const raf = w.requestAnimationFrame;
+  w.requestAnimationFrame = (cb: FrameRequestCallback) =>
+    raf.call(w, (t: number) => {
+      cb(t);
+      if (!want) return;
+      want = false;
+      deepCanvases(document).forEach(grab);
+    });
 
   async function tick() {
     if (busy || document.visibilityState !== 'visible' || typing()) return;
     busy = true;
+    want = true;
     try {
       for (const c of deepCanvases(document)) {
+        if (!state.has(c)) grab(c); // drawn before we started watching
+        const s = state.get(c);
         const id = idOf(c);
-        if (id < 0 || !c.width || !c.height) continue;
-        const bmp = await createImageBitmap(c);
-        thumb.width = THUMB_W;
-        thumb.height = Math.max(1, Math.round((THUMB_W * c.height) / c.width));
-        tctx.drawImage(bmp, 0, 0, thumb.width, thumb.height);
-        const px = tctx.getImageData(0, 0, thumb.width, thumb.height).data;
-        const s: S = state.get(id) || {};
-        state.set(id, s);
+        if (!s || id < 0) continue;
+        let px = s.last;
+        if (s.fresh || !px) {
+          s.fresh = false;
+          thumb.width = THUMB_W;
+          thumb.height = Math.max(1, Math.round((THUMB_W * s.copy.height) / s.copy.width));
+          tctx.drawImage(s.copy, 0, 0, thumb.width, thumb.height);
+          px = tctx.getImageData(0, 0, thumb.width, thumb.height).data;
+          // All transparent: a WebGL canvas read outside its frame. Wait for the next drawn frame.
+          if (blank(px)) continue;
+        }
         const still = same(px, s.last);
         s.last = px;
         const unsent = !same(px, s.sent);
         if (!unsent) s.since = undefined;
         else s.since ??= Date.now();
-        if (!unsent || (!still && Date.now() - s.since! < MAX_WAIT)) {
-          bmp.close();
-          continue;
-        }
-        const scale = Math.min(1, MAX_W / c.width);
-        big.width = Math.round(c.width * scale);
-        big.height = Math.round(c.height * scale);
-        bctx.drawImage(bmp, 0, 0, big.width, big.height);
-        bmp.close();
+        if (!unsent || (!still && Date.now() - s.since! < MAX_WAIT)) continue;
         // Safari can't encode webp (it hands back a png): use jpeg there.
-        let b = await blob(big, 'image/webp', 0.6);
-        if (b && b.type !== 'image/webp') b = await blob(big, 'image/jpeg', 0.7);
+        let b = await blob(s.copy, 'image/webp', 0.6);
+        if (b && b.type !== 'image/webp') b = await blob(s.copy, 'image/jpeg', 0.7);
         if (!b) continue;
         s.sent = px;
         s.since = undefined;
         send(frameEvent(id, toBase64(await b.arrayBuffer()), b.type, Date.now()));
       }
     } catch {
-      // a canvas replaced mid-tick, a tainted canvas: try again next tick
+      // a canvas replaced mid-tick: try again next tick
     } finally {
       busy = false;
     }
   }
 
   const timer = setInterval(tick, TICK);
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    w.requestAnimationFrame = raf;
+  };
 }
