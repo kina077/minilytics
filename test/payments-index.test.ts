@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { Site } from '../src/worker/env';
 import { replayMarks } from '../src/worker/replay';
-import { breakdown, parseFilters, realtime, visitorProfile, visitors } from '../src/worker/stats';
+import { breakdown, goalJourneys, parseFilters, realtime, visitorProfile, visitors } from '../src/worker/stats';
 
 /**
  * Regression for the D1 free-tier outage of 2026-11-24: queries that join payments by visitor
@@ -88,5 +88,18 @@ describe('replay marks', () => {
     });
     expect(plans.flatMap((p) => p.plan).filter((d) => d.startsWith('SCAN'))).toEqual([]);
     expect(await replayMarks(d1(db, []), { ...site, id: 'site2' }, 'r1')).toBeNull();
+  });
+});
+
+describe('goal journeys', () => {
+  it("reads the pages before the goal through each visit's own events", async () => {
+    const db = schemaDb();
+    db.exec(`INSERT INTO sessions (site_id, id, visitor_id, started_at, last_seen_at, source, channel) VALUES ('site1','s1','v1',1,9,'Direct','Direct'), ('site1','s2','v2',1,9,'Direct','Direct');
+      INSERT INTO events (site_id, session_id, visitor_id, ts, type, name, path) VALUES ('site1','s1','v1',3,'pageview',NULL,'/b'), ('site1','s1','v1',1,'pageview',NULL,'/a'), ('site1','s1','v1',4,'goal','signed_up',NULL),
+        ('site1','s1','v1',5,'pageview',NULL,'/after'), ('site1','s2','v2',2,'pageview',NULL,'/no-goal')`);
+    const plans: Plan[] = [];
+    expect((await goalJourneys(ctx(d1(db, plans)), 'signed_up')).map((r) => [r.session_id, r.path])).toEqual([['s1', ['/a', '/b']]]);
+    const pages = plans.find((p) => p.sql.includes('e.path'))!;
+    expect(pages.plan.filter((d) => /^(SCAN|SEARCH) e\b/.test(d))).toEqual(['SEARCH e USING INDEX events_session (site_id=? AND session_id=?)']);
   });
 });

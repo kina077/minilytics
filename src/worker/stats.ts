@@ -419,8 +419,9 @@ export async function goalJourneys(ctx: Ctx, goal: string) {
       .bind(...params, site.id),
     db
       .prepare(
-        `SELECT e.session_id, e.path FROM events e JOIN (${goals}) t ON e.session_id = t.session_id
-         WHERE e.site_id = ? AND e.type = 'pageview' AND e.ts <= t.ts ORDER BY e.ts`,
+        // CROSS JOIN and +e.ts keep SQLite on the events_session index: only these visits' events, not the whole site's.
+        `SELECT e.session_id, e.path FROM (${goals}) t CROSS JOIN events e ON e.session_id = t.session_id
+         WHERE e.site_id = ? AND e.type = 'pageview' AND +e.ts <= t.ts ORDER BY e.ts`,
       )
       .bind(...params, site.id),
   ]);
