@@ -100,8 +100,9 @@ export async function replayEvents(db: D1Database, site: Site, id: string, from 
   return new Response(`{"next":${next},"events":[${parts.join(',')}]}`, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
-// A goal fired as the page loads reaches us before the recording's first part; a buyer on an outside checkout pays after the last one.
-const GOAL_EARLY_MS = 10_000;
+// A goal fired as the page loads, or as the visitor leaves it, reaches us just outside the recording's parts;
+// a buyer on an outside checkout pays well after the last one.
+const EDGE_MS = 10_000;
 const PAY_LATE_MS = 30 * 60_000;
 
 /** What the player marks on the timeline: goals of the visit and payments of the visitor while it was recorded.
@@ -115,10 +116,15 @@ export async function replayMarks(db: D1Database, site: Site, id: string) {
   const [goals, payments] = await db.batch([
     db
       .prepare("SELECT ts, name FROM events WHERE site_id = ? AND session_id = ? AND type = 'goal' AND ts BETWEEN ? AND ? ORDER BY ts LIMIT 500")
-      .bind(site.id, r.session_id, r.started_at - GOAL_EARLY_MS, r.last_at),
+      .bind(site.id, r.session_id, r.started_at - EDGE_MS, r.last_at + EDGE_MS),
     db
-      .prepare("SELECT ts, amount, currency FROM payments WHERE site_id = ? AND visitor_id = ? AND kind = 'payment' AND renewal = 0 AND ts BETWEEN ? AND ? ORDER BY ts")
-      .bind(site.id, r.visitor_id, r.started_at, r.last_at + PAY_LATE_MS),
+      // Paid during a later recording of the visitor: marked there, not at the end of this one.
+      .prepare(
+        `SELECT ts, amount, currency FROM payments p WHERE site_id = ? AND visitor_id = ? AND kind = 'payment' AND ts BETWEEN ? AND ?
+           AND NOT EXISTS (SELECT 1 FROM replays n WHERE n.site_id = p.site_id AND n.visitor_id = p.visitor_id AND n.started_at > ? AND n.started_at <= p.ts)
+         ORDER BY ts`,
+      )
+      .bind(site.id, r.visitor_id, r.started_at - EDGE_MS, r.last_at + PAY_LATE_MS, r.last_at),
   ]);
   return { started_at: r.started_at, goals: goals.results, payments: payments.results };
 }

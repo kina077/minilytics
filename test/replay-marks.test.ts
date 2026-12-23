@@ -12,6 +12,7 @@ describe('typing marks', () => {
 
   it('marks fields the visitor filled in, joining quick ones, not values the page set', () => {
     expect(at([input(0, 9, '***', false), input(2000, 7, '***', true), input(6000, 8, '**', true), input(20_000, 7, '***', true)])).toEqual([2000, 20_000]);
+    expect(at([focus(0, 7), input(1000, 7, '***', false)])).toEqual([1000]); // reformatted by the page while typing
     expect(at([input(0, 7, '', true), input(1000, 7, 'on', true)])).toEqual([]); // cleared, checkbox
   });
   it('older recordings: only the focused field counts, and a new page forgets the focus', () => {

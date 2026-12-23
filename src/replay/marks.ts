@@ -5,20 +5,21 @@ export type Mark = { ts: number; icon: string; label: string };
 
 const TYPING_GAP = 5_000;
 
-/** How far the visitor's clock is ahead of ours: the first full page is sent the moment it is taken. */
+/** How far the visitor's clock is ahead of ours: the first full page is sent the moment it is taken.
+ *  shortcut: if that first part was lost, marks land late; store its arrival time if that shows up. */
 export const clockSkew = (events: Ev[], startedAt: number) => (events.find((e) => e.type === 2) ?? events[0]).timestamp - startedAt;
 
 /** One mark per run of fields the visitor filled in (typed or chose). rrweb reports a field when it is left, so the mark
  *  sits at the end of the typing. The value is masked to `*`; a value the page set itself does not count. */
 export function typingMarks(events: Ev[]): Mark[] {
   const out: Mark[] = [];
-  let focused = -1; // recordings made before the recorder sent userTriggered: only a focused field counts
+  let focused = -1; // older recordings have no userTriggered, and a field the page reformats while typing says false
   let last = -Infinity;
   for (const { type, data, timestamp } of events) {
     if (type === 2) focused = -1; // a new page numbers its fields afresh
     if (type !== 3) continue;
     if (data.source === 2 && data.type === 5) focused = data.id;
-    if (data.source !== 5 || !(data.userTriggered ?? data.id === focused) || !/^\*+$/.test(data.text)) continue;
+    if (data.source !== 5 || !(data.userTriggered || data.id === focused) || !/^\*+$/.test(data.text)) continue;
     if (timestamp - last > TYPING_GAP) out.push({ ts: timestamp, icon: '⌨️', label: 'filled in a field' });
     last = timestamp;
   }
