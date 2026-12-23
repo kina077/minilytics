@@ -97,6 +97,7 @@ function start() {
       if (Date.now() - started > MAX_MS) toggle(false);
     },
     maskAllInputs: true,
+    userTriggeredOnInput: true, // typed by the visitor or set by the page, see marks.ts
     maskTextSelector: '*',
     maskTextFn: maskText,
     blockSelector: '[data-ml-block]',

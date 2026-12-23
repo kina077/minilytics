@@ -1,24 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { squeezeHidden } from '../src/replay/clean';
-import { addMarks, typingMarks } from '../src/replay/marks';
+import { addMarks, clockSkew, typingMarks } from '../src/replay/marks';
 
 const ev = (t: number, type = 3, data: any = { source: 1 }) => ({ type, timestamp: t, data });
 const added = (events: any[]) => events.filter((e) => e.type === 8).map((e) => [e.timestamp, e.data.text]);
 
 describe('typing marks', () => {
-  it('marks each burst of typing in the focused field, not values the page set', () => {
-    const focus = (t: number, id: number) => ev(t, 3, { source: 2, type: 5, id });
-    const input = (t: number, id: number, text: string) => ev(t, 3, { source: 5, id, text, isChecked: false });
-    const events = [
-      input(0, 9, '***'), // filled in by the page
-      focus(1000, 7),
-      input(2000, 7, '*'),
-      input(6000, 7, '**'), // same burst
-      input(20_000, 7, '***'),
-      input(21_000, 7, ''), // cleared
-      input(40_000, 7, 'on'), // checkbox
-    ];
-    expect(typingMarks(events).map((m) => m.ts)).toEqual([2000, 20_000]);
+  const focus = (t: number, id: number) => ev(t, 3, { source: 2, type: 5, id });
+  const input = (t: number, id: number, text: string, userTriggered?: boolean) => ev(t, 3, { source: 5, id, text, isChecked: false, userTriggered });
+  const at = (events: any[]) => typingMarks(events).map((m) => m.ts);
+
+  it('marks fields the visitor filled in, joining quick ones, not values the page set', () => {
+    expect(at([input(0, 9, '***', false), input(2000, 7, '***', true), input(6000, 8, '**', true), input(20_000, 7, '***', true)])).toEqual([2000, 20_000]);
+    expect(at([input(0, 7, '', true), input(1000, 7, 'on', true)])).toEqual([]); // cleared, checkbox
+  });
+  it('older recordings: only the focused field counts, and a new page forgets the focus', () => {
+    expect(at([input(0, 7, '***'), focus(1000, 7), input(2000, 7, '***'), ev(3000, 2, {}), input(9000, 7, '***')])).toEqual([2000]);
+  });
+});
+
+describe('clock skew', () => {
+  it('lines up on the first full page, not on what came before it while a slow page loaded', () => {
+    expect(clockSkew([ev(1000, 0, {}), ev(7000, 2, {})], 500)).toBe(6500);
   });
 });
 

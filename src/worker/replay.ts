@@ -100,6 +100,10 @@ export async function replayEvents(db: D1Database, site: Site, id: string, from 
   return new Response(`{"next":${next},"events":[${parts.join(',')}]}`, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
+// A goal fired as the page loads reaches us before the recording's first part; a buyer on an outside checkout pays after the last one.
+const GOAL_EARLY_MS = 10_000;
+const PAY_LATE_MS = 30 * 60_000;
+
 /** What the player marks on the timeline: goals of the visit and payments of the visitor while it was recorded.
  *  `started_at` is when the first part (the first page, sent at once) arrived, to line up the browser's clock with ours. */
 export async function replayMarks(db: D1Database, site: Site, id: string) {
@@ -111,10 +115,10 @@ export async function replayMarks(db: D1Database, site: Site, id: string) {
   const [goals, payments] = await db.batch([
     db
       .prepare("SELECT ts, name FROM events WHERE site_id = ? AND session_id = ? AND type = 'goal' AND ts BETWEEN ? AND ? ORDER BY ts LIMIT 500")
-      .bind(site.id, r.session_id, r.started_at, r.last_at),
+      .bind(site.id, r.session_id, r.started_at - GOAL_EARLY_MS, r.last_at),
     db
       .prepare("SELECT ts, amount, currency FROM payments WHERE site_id = ? AND visitor_id = ? AND kind = 'payment' AND renewal = 0 AND ts BETWEEN ? AND ? ORDER BY ts")
-      .bind(site.id, r.visitor_id, r.started_at, r.last_at),
+      .bind(site.id, r.visitor_id, r.started_at, r.last_at + PAY_LATE_MS),
   ]);
   return { started_at: r.started_at, goals: goals.results, payments: payments.results };
 }

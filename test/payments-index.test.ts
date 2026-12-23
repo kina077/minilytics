@@ -73,18 +73,18 @@ describe('payments are looked up by visitor through an index', () => {
 });
 
 describe('replay marks', () => {
-  it("lists the visit's goals and first payments made while it was recorded, through indexes", async () => {
+  it("lists the visit's goals and first payments, also just before and after the recording, through indexes", async () => {
     const db = schemaDb();
-    db.exec(`INSERT INTO replays (id, site_id, session_id, visitor_id, started_at, last_at) VALUES ('r1', 'site1', 's1', 'v1', 100, 200);
-      INSERT INTO events (site_id, session_id, visitor_id, ts, type, name) VALUES ('site1','s1','v1',150,'goal','signed_in'), ('site1','s1','v1',250,'goal','late'),
-        ('site1','s2','v1',150,'goal','other visit'), ('site1','s1','v1',160,'pageview',NULL);
-      INSERT INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, renewal) VALUES ('p1','site1','x',180,4900,'payment','USD','v1',0),
-        ('p2','site1','x',181,-4900,'refund','USD','v1',0), ('p3','site1','x',182,4900,'payment','USD','v1',1), ('p4','site1','x',183,100,'payment','USD','v2',0)`);
+    db.exec(`INSERT INTO replays (id, site_id, session_id, visitor_id, started_at, last_at) VALUES ('r1', 'site1', 's1', 'v1', 100000, 200000);
+      INSERT INTO events (site_id, session_id, visitor_id, ts, type, name) VALUES ('site1','s1','v1',95000,'goal','signed_in'), ('site1','s1','v1',80000,'goal','early'), ('site1','s1','v1',250000,'goal','late'),
+        ('site1','s2','v1',150000,'goal','other visit'), ('site1','s1','v1',160000,'pageview',NULL);
+      INSERT INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, renewal) VALUES ('p0','site1','x',90000000,4900,'payment','USD','v1',0), ('p1','site1','x',900000,4900,'payment','USD','v1',0),
+        ('p2','site1','x',181000,-4900,'refund','USD','v1',0), ('p3','site1','x',182000,4900,'payment','USD','v1',1), ('p4','site1','x',183000,100,'payment','USD','v2',0)`);
     const plans: Plan[] = [];
     expect(await replayMarks(d1(db, plans), site, 'r1')).toEqual({
-      started_at: 100,
-      goals: [{ ts: 150, name: 'signed_in' }],
-      payments: [{ ts: 180, amount: 4900, currency: 'USD' }],
+      started_at: 100000,
+      goals: [{ ts: 95000, name: 'signed_in' }],
+      payments: [{ ts: 900000, amount: 4900, currency: 'USD' }],
     });
     expect(plans.flatMap((p) => p.plan).filter((d) => d.startsWith('SCAN'))).toEqual([]);
     expect(await replayMarks(d1(db, []), { ...site, id: 'site2' }, 'r1')).toBeNull();

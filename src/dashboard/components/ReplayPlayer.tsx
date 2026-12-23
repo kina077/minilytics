@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { currencyDecimals } from '../../shared/currency';
 import { fmtMoney } from '../lib/format';
 import { endMark, squeezeHidden, stripExtensions } from '../../replay/clean';
-import { addMarks, typingMarks, type Mark } from '../../replay/marks';
+import { addMarks, clockSkew, typingMarks, type Mark } from '../../replay/marks';
 
 const LIVE_POLL_MS = 10_000;
 
@@ -64,7 +64,7 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
         const raw = r.events.map((e) => e.timestamp);
         const marks: Mark[] = typingMarks(r.events);
         if (m) {
-          const skew = raw[0] - m.started_at; // the visitor's clock may be off
+          const skew = clockSkew(r.events, m.started_at);
           for (const g of m.goals) marks.push({ ts: g.ts + skew, icon: '🎯', label: g.name.replace(/[_-]+/g, ' ') });
           for (const p of m.payments) marks.push({ ts: p.ts + skew, icon: '💳', label: 'Paid ' + fmtMoney(p.amount, p.currency, currencyDecimals(p.currency)) });
         }
