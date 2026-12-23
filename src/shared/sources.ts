@@ -54,6 +54,7 @@ export const KNOWN_SOURCES: KnownSource[] = [
   { name: 'Outlook', domain: 'outlook.com', channel: 'Email', match: /^((.*\.)?(outlook\.(com|live\.com)|outlook\.office\.com))$/ },
   { name: 'Newsletter', domain: '', channel: 'Email', match: /^newsletter$/ },
   { name: 'Email', domain: '', channel: 'Email', match: /^(email|mail)$/ },
+  { name: 'Extension', domain: '', channel: 'Referral', match: /^extension$/ },
 ];
 
 const PAID_MEDIUM = /^(cpc|ppc|cpm|paid|paid[_-]?social|paidsearch|ads?|display|retargeting|sponsored)$/i;
