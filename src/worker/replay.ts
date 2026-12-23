@@ -100,6 +100,25 @@ export async function replayEvents(db: D1Database, site: Site, id: string, from 
   return new Response(`{"next":${next},"events":[${parts.join(',')}]}`, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
+/** What the player marks on the timeline: goals of the visit and payments of the visitor while it was recorded.
+ *  `started_at` is when the first part (the first page, sent at once) arrived, to line up the browser's clock with ours. */
+export async function replayMarks(db: D1Database, site: Site, id: string) {
+  const r = await db
+    .prepare('SELECT session_id, visitor_id, started_at, last_at FROM replays WHERE id = ? AND site_id = ?')
+    .bind(id, site.id)
+    .first<{ session_id: string; visitor_id: string; started_at: number; last_at: number }>();
+  if (!r) return null;
+  const [goals, payments] = await db.batch([
+    db
+      .prepare("SELECT ts, name FROM events WHERE site_id = ? AND session_id = ? AND type = 'goal' AND ts BETWEEN ? AND ? ORDER BY ts LIMIT 500")
+      .bind(site.id, r.session_id, r.started_at, r.last_at),
+    db
+      .prepare("SELECT ts, amount, currency FROM payments WHERE site_id = ? AND visitor_id = ? AND kind = 'payment' AND renewal = 0 AND ts BETWEEN ? AND ? ORDER BY ts")
+      .bind(site.id, r.visitor_id, r.started_at, r.last_at),
+  ]);
+  return { started_at: r.started_at, goals: goals.results, payments: payments.results };
+}
+
 /** Hourly: drop recordings older than 7 days. */
 export async function pruneReplays(db: D1Database, now = Date.now()) {
   const cut = now - KEEP_MS;

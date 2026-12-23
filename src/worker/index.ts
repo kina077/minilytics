@@ -8,7 +8,7 @@ import { billingWebhook, checkout, planInfo } from './billing';
 import { passwordsMatch, randomId } from './lib/crypto';
 import { handleDodoWebhook, handleGoalApi, handlePaymentApi, handleStripeWebhook, learnDodoProducts, rematchPayments } from './payments';
 import { rememberOwnerDevice } from './owner';
-import { handleReplay, listReplays, pruneReplays, replayEvents } from './replay';
+import { handleReplay, listReplays, pruneReplays, replayEvents, replayMarks } from './replay';
 import { breakdown, customers, funnel, goalJourneys, makeCtx, overview, realtime, sparklines, visitorProfile, visitors, type FunnelStep } from './stats';
 
 const app = new Hono<AppEnv>();
@@ -306,6 +306,11 @@ app.get('/api/sites/:id/replays', async (c) => {
 app.get('/api/sites/:id/replays/:rid', async (c) =>
   replayEvents(c.env.DB, c.get('site'), c.req.param('rid'), Math.max(0, Math.floor(Number(c.req.query('from')) || 0))),
 );
+
+app.get('/api/sites/:id/replays/:rid/marks', async (c) => {
+  const marks = await replayMarks(c.env.DB, c.get('site'), c.req.param('rid'));
+  return marks ? c.json(marks) : c.json({ error: 'replay not found' }, 404);
+});
 
 app.get('/api/sites/:id/funnels', async (c) => {
   const res = await c.env.DB.prepare('SELECT * FROM funnels WHERE site_id = ? ORDER BY created_at').bind(c.get('site').id).all();

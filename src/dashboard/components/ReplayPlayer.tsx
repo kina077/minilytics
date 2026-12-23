@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import RRPlayer from 'rrweb-player';
 import 'rrweb-player/dist/style.css';
 import { api } from '../lib/api';
+import { currencyDecimals } from '../../shared/currency';
+import { fmtMoney } from '../lib/format';
 import { endMark, squeezeHidden, stripExtensions } from '../../replay/clean';
+import { addMarks, typingMarks, type Mark } from '../../replay/marks';
 
 const LIVE_POLL_MS = 10_000;
 
+type Marks = { started_at: number; goals: { ts: number; name: string }[]; payments: { ts: number; amount: number; currency: string }[] };
 type Events = { next: number; events: any[] };
 // svelte types aren't installed (the player bundles svelte), so these aren't typed on the class
 type Instance = { $destroy(): void; $set(p: { width: number; height: number }): void; addEvent(e: any): void; triggerResize(): void;
@@ -18,6 +22,9 @@ export function playerSize(boxWidth: number, fullscreen: boolean, vw: number, vh
   const width = Math.min(boxWidth, 960);
   return { width, height: Math.round(width * 0.56) };
 }
+
+/** Width of the player's progress bar: 80% (94% on a phone) less the two times beside it (see styles.css). */
+const timelineWidth = (player: number) => (window.innerWidth < 640 ? player * 0.94 - 104 : player * 0.8 - 200);
 
 /** Loaded with React.lazy: the player (~100 KB gzip) is only downloaded when a replay is opened.
  *  `live`: the visit may still be going, so keep pulling new parts (the recorder sends every 30 s). */
@@ -48,14 +55,23 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
     const fitEvents = ['resize', 'orientationchange', 'fullscreenchange', 'webkitfullscreenchange'];
     for (const ev of fitEvents) window.addEventListener(ev, fit);
     const url = () => `/api/sites/${siteId}/replays/${id}?from=${next}`;
-    api<Events>(url())
-      .then((r) => {
+    // shortcut: marks are read once, so a goal reached while you watch live shows after reopening; add them in the poll if that matters.
+    Promise.all([api<Events>(url()), api<Marks>(`/api/sites/${siteId}/replays/${id}/marks`).catch(() => null)])
+      .then(([r, m]) => {
         if (!alive || !box.current) return;
         if (r.events.length < 2) return setError(live ? 'Recording has just started. Try again in 30 seconds.' : 'This replay has no page snapshot yet.');
         next = r.next;
+        const raw = r.events.map((e) => e.timestamp);
+        const marks: Mark[] = typingMarks(r.events);
+        if (m) {
+          const skew = raw[0] - m.started_at; // the visitor's clock may be off
+          for (const g of m.goals) marks.push({ ts: g.ts + skew, icon: '🎯', label: g.name.replace(/[_-]+/g, ' ') });
+          for (const p of m.payments) marks.push({ ts: p.ts + skew, icon: '💳', label: 'Paid ' + fmtMoney(p.amount, p.currency, currencyDecimals(p.currency)) });
+        }
+        const size = playerSize(box.current.clientWidth, false, 0, 0);
         player = new RRPlayer({
           target: box.current,
-          props: { events: endMark(r.events.map(prep)), ...playerSize(box.current.clientWidth, false, 0, 0), autoPlay: true, skipInactive: true },
+          props: { events: addMarks(endMark(r.events.map(prep)), raw, marks, 20 / timelineWidth(size.width)), ...size, autoPlay: true, skipInactive: true },
         }) as unknown as Instance;
         // The player fast-forwards each idle gap over ~5 s; jump straight to 1 s before the next action instead.
         player.addEventListener('skip-start', () =>
@@ -91,5 +107,5 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
     };
   }, [siteId, id, live]);
 
-  return error ? <p className="text-sm text-stone-500">{error}</p> : <div ref={box} className="min-h-[200px] w-full" />;
+  return error ? <p className="text-sm text-stone-500">{error}</p> : <div ref={box} className="replay-player min-h-[200px] w-full" />;
 }
