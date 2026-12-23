@@ -68,7 +68,7 @@ export function findKnownSource(key: string | null | undefined): KnownSource | u
 }
 
 export function domainForSource(name: string): string | undefined {
-  return KNOWN_SOURCES.find((s) => s.name === name)?.domain || undefined;
+  return KNOWN_SOURCES.find((s) => s.name === name)?.domain;
 }
 
 export interface Attribution {
