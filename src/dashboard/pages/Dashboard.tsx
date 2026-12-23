@@ -22,6 +22,7 @@ const FILTER_LABELS: Record<string, { label: string; dim: string }> = {
   channel: { label: 'Channel', dim: 'channel' },
   source: { label: 'Referrer', dim: 'source' },
   utm_campaign: { label: 'Campaign', dim: 'campaign' },
+  utm_content: { label: 'Link clicked', dim: 'utm_content' },
   utm_term: { label: 'Keyword', dim: 'keyword' },
   utm_source: { label: 'UTM source', dim: 'utm_source' },
   utm_medium: { label: 'UTM medium', dim: 'utm_medium' },
@@ -178,6 +179,7 @@ export function Dashboard({ siteId }: { siteId: string }) {
               { label: 'Channel', dim: 'channel', filter: 'channel' },
               { label: 'Referrer', dim: 'source', filter: 'source' },
               { label: 'Campaign', dim: 'campaign', filter: 'utm_campaign' },
+              { label: 'Link', dim: 'utm_content', filter: 'utm_content' },
               { label: 'Keyword', dim: 'keyword', filter: 'utm_term' },
             ]}
             footer={hideBots ? null : <BotsPanel />}

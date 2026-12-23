@@ -52,7 +52,8 @@ export const KNOWN_SOURCES: KnownSource[] = [
   { name: 'GitHub', domain: 'github.com', channel: 'Referral', match: /^((.*\.)?github\.com|github)$/ },
   { name: 'Gmail', domain: 'mail.google.com', channel: 'Email', match: /^(mail\.google\.com|gmail)$/ },
   { name: 'Outlook', domain: 'outlook.com', channel: 'Email', match: /^((.*\.)?(outlook\.(com|live\.com)|outlook\.office\.com))$/ },
-  { name: 'Newsletter', domain: '', channel: 'Email', match: /^(newsletter|email|mail)$/ },
+  { name: 'Newsletter', domain: '', channel: 'Email', match: /^newsletter$/ },
+  { name: 'Email', domain: '', channel: 'Email', match: /^(email|mail)$/ },
 ];
 
 const PAID_MEDIUM = /^(cpc|ppc|cpm|paid|paid[_-]?social|paidsearch|ads?|display|retargeting|sponsored)$/i;
