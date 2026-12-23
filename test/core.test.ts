@@ -26,6 +26,8 @@ describe('classify', () => {
   it('detects paid and email by medium', () => {
     expect(classify({ referrerDomain: 'google.com', utmMedium: 'cpc' }).channel).toBe('Paid');
     expect(classify({ referrerDomain: null, utmSource: 'buttondown', utmMedium: 'email' }).channel).toBe('Email');
+    expect(classify({ referrerDomain: 'mail.google.com', utmSource: 'email', utmMedium: 'email' })).toMatchObject({ source: 'Email', channel: 'Email' });
+    expect(classify({ referrerDomain: null, utmSource: 'newsletter' }).source).toBe('Newsletter');
   });
   it('falls back to Direct', () => {
     expect(classify({ referrerDomain: null })).toMatchObject({ source: 'Direct/None', channel: 'Direct' });
