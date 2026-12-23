@@ -289,7 +289,8 @@ function newSession(
       const r = new URL(body.r);
       // Navigation between your own pages/subdomains is not a referral.
       if (/^https?:$/.test(r.protocol) && !belongsTo(r.hostname, site.domain)) {
-        referrerDomain = stripWww(r.hostname);
+        // Back from the Polar checkout or card page: not a traffic source. `referrer` still records it.
+        if (!belongsTo(r.hostname, 'polar.sh')) referrerDomain = stripWww(r.hostname);
         referrer = (r.hostname + normalizePath(r.pathname)).slice(0, 500);
       }
     } catch {
