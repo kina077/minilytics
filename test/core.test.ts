@@ -27,6 +27,7 @@ describe('classify', () => {
     expect(classify({ referrerDomain: 'google.com', utmMedium: 'cpc' }).channel).toBe('Paid');
     expect(classify({ referrerDomain: null, utmSource: 'buttondown', utmMedium: 'email' }).channel).toBe('Email');
     expect(classify({ referrerDomain: 'mail.google.com', utmSource: 'email', utmMedium: 'email' })).toMatchObject({ source: 'Email', channel: 'Email' });
+    expect(classify({ referrerDomain: 'github.com', utmSource: 'extension', utmMedium: 'popup' })).toMatchObject({ source: 'Extension', channel: 'Referral' });
     expect(classify({ referrerDomain: null, utmSource: 'newsletter' }).source).toBe('Newsletter');
   });
   it('falls back to Direct', () => {
