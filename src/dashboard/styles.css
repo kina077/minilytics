@@ -39,3 +39,17 @@ body { font-feature-settings: 'tnum' 1; -webkit-font-smoothing: antialiased; }
   .tab-active { @apply bg-surface text-ink shadow-card; }
   .code { @apply block overflow-x-auto whitespace-pre rounded-xl bg-stone-900 p-4 font-mono text-[13px] leading-relaxed text-stone-100; }
 }
+
+/* Replay timeline marks: an icon above the bar instead of rrweb-player's plain tick (the label starts with the icon, see
+   replay/marks.ts). Where close marks share an icon, the last rule that matches wins: payment, then goal, then typing.
+   !important: the player's own rules are more specific. */
+.replay-player .rr-custom-event-container { top: -11px !important; }
+.replay-player .rr-custom-event__tick, .replay-player .rr-custom-event__timeline-marker-panel strong { display: none !important; }
+.replay-player .rr-custom-event::before { font-size: 14px; line-height: 24px; }
+.replay-player .rr-custom-event[aria-label*='⌨️']::before { content: '⌨️'; }
+.replay-player .rr-custom-event[aria-label*='🎯']::before { content: '🎯'; }
+.replay-player .rr-custom-event[aria-label*='💳']::before { content: '💳'; }
+@media (max-width: 639px) {
+  .replay-player .rr-timeline { width: 94% !important; }
+  .replay-player .rr-timeline__time { width: 52px !important; }
+}
