@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { Site } from '../src/worker/env';
+import { replayMarks } from '../src/worker/replay';
 import { breakdown, parseFilters, realtime, visitorProfile, visitors } from '../src/worker/stats';
 
 /**
@@ -68,5 +69,24 @@ describe('payments are looked up by visitor through an index', () => {
     const steps = paymentsLookups(plans);
     expect(steps.length).toBeGreaterThan(0);
     for (const { alias, step } of steps) expect(step).toMatch(new RegExp(`^SEARCH ${alias} USING (COVERING )?INDEX \\w+ \\(site_id=\\? AND visitor_id=\\?`));
+  });
+});
+
+describe('replay marks', () => {
+  it("lists the visit's goals and payments, also just before and after the recording, through indexes", async () => {
+    const db = schemaDb();
+    db.exec(`INSERT INTO replays (id, site_id, session_id, visitor_id, started_at, last_at) VALUES ('r1', 'site1', 's1', 'v1', 100000, 200000), ('r2', 'site1', 's3', 'v1', 1000000, 1100000);
+      INSERT INTO events (site_id, session_id, visitor_id, ts, type, name) VALUES ('site1','s1','v1',95000,'goal','signed_in'), ('site1','s1','v1',80000,'goal','early'), ('site1','s1','v1',250000,'goal','late'),
+        ('site1','s2','v1',150000,'goal','other visit'), ('site1','s1','v1',160000,'pageview',NULL);
+      INSERT INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, renewal) VALUES ('p5','site1','x',1050000,100,'payment','USD','v1',0), ('p0','site1','x',90000000,4900,'payment','USD','v1',0), ('p1','site1','x',900000,4900,'payment','USD','v1',0),
+        ('p2','site1','x',181000,-4900,'refund','USD','v1',0), ('p3','site1','x',182000,4900,'payment','USD','v1',1), ('p4','site1','x',183000,100,'payment','USD','v2',0)`);
+    const plans: Plan[] = [];
+    expect(await replayMarks(d1(db, plans), site, 'r1')).toEqual({
+      started_at: 100000,
+      goals: [{ ts: 95000, name: 'signed_in' }],
+      payments: [{ ts: 182000, amount: 4900, currency: 'USD' }, { ts: 900000, amount: 4900, currency: 'USD' }],
+    });
+    expect(plans.flatMap((p) => p.plan).filter((d) => d.startsWith('SCAN'))).toEqual([]);
+    expect(await replayMarks(d1(db, []), { ...site, id: 'site2' }, 'r1')).toBeNull();
   });
 });
