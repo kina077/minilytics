@@ -61,8 +61,8 @@ export const frameEvent = (id: number, base64: string, type: string, timestamp: 
 });
 
 /** Starts sending frames through `send`; returns stop. `idOf`: rrweb's node id for the canvas (-1 before it is recorded).
- *  Each canvas is copied right after the page draws a frame (inside its requestAnimationFrame callback): a WebGL canvas
- *  (Flutter on Firefox) is blank once the browser has shown it, so reading it later gives nothing. A canvas not drawn
+ *  Each canvas is copied right after the page draws a frame (in a requestAnimationFrame callback queued after the
+ *  page's): a WebGL canvas (Flutter on Firefox and Safari) is blank once the browser has shown it, so reading it later gives nothing. A canvas not drawn
  *  since the last tick hasn't changed. */
 export function watchCanvases(idOf: (c: HTMLCanvasElement) => number, send: (e: Ev) => void): () => void {
   type S = { copy: HTMLCanvasElement; fresh: boolean; last?: Uint8ClampedArray; sent?: Uint8ClampedArray; since?: number };
@@ -90,13 +90,18 @@ export function watchCanvases(idOf: (c: HTMLCanvasElement) => number, send: (e: 
 
   const w = window as any;
   const raf = w.requestAnimationFrame;
-  w.requestAnimationFrame = (cb: FrameRequestCallback) =>
-    raf.call(w, (t: number) => {
-      cb(t);
-      if (!want) return;
-      want = false;
-      deepCanvases(document).forEach(grab);
-    });
+  const grabAll = () => {
+    if (!want) return;
+    want = false;
+    deepCanvases(document).forEach(grab);
+  };
+  // Our callback is queued after the page's, so it runs in the same frame once the page's callback and the promises
+  // it started have finished: Flutter draws in those promises, after its own callback returns.
+  w.requestAnimationFrame = (cb: FrameRequestCallback) => {
+    const id = raf.call(w, cb);
+    if (want) raf.call(w, grabAll);
+    return id;
+  };
 
   async function tick() {
     if (busy || document.visibilityState !== 'visible' || typing()) return;
