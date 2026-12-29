@@ -120,3 +120,31 @@ export function squeezeHidden() {
  *  id -1) gives it one to skip to. */
 export const endMark = (events: Ev[]): Ev[] =>
   events.length ? [...events, { type: 3, data: { source: 5, id: -1, text: '', isChecked: false }, timestamp: events[events.length - 1].timestamp }] : events;
+
+/** The player's iframe runs no scripts, and a browser draws nothing for a <canvas> when scripts are off (it shows
+ *  the canvas's empty fallback instead), so a Flutter page's frames (the canvas's CSS background, see canvas.ts)
+ *  never showed. Play each canvas as a <div> laid out like one (inline-block, its own size), which shows them. */
+export function canvasAsDiv() {
+  let ids = new Set<number>();
+  const BOX = 'display: inline-block;';
+  const fix = (n: N) => {
+    if (n.type === 2 && n.tagName === 'canvas') {
+      ids.add(n.id);
+      n.tagName = 'div';
+      n.attributes = { ...n.attributes, style: `${(n.attributes?.style as string) ?? ''} ${BOX}`.trim() };
+    }
+    n.childNodes?.forEach(fix);
+  };
+  return (e: Ev): Ev => {
+    if (e.type === 2 && e.data?.node) {
+      ids = new Set();
+      fix(e.data.node);
+    } else if (e.type === 3 && e.data?.source === 0) {
+      for (const a of e.data.adds ?? []) fix(a.node);
+      // A plain style string replaces the whole style (Flutter resizing the canvas): keep it a box.
+      for (const t of e.data.attributes ?? [])
+        if (ids.has(t.id) && typeof t.attributes?.style === 'string') t.attributes.style += ` ${BOX}`;
+    }
+    return e;
+  };
+}

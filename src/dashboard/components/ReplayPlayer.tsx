@@ -4,7 +4,7 @@ import 'rrweb-player/dist/style.css';
 import { api } from '../lib/api';
 import { currencyDecimals } from '../../shared/currency';
 import { fmtMoney } from '../lib/format';
-import { endMark, squeezeHidden, stripExtensions } from '../../replay/clean';
+import { canvasAsDiv, endMark, squeezeHidden, stripExtensions } from '../../replay/clean';
 import { addMarks, clockSkew, typingMarks, type Mark } from '../../replay/marks';
 
 const LIVE_POLL_MS = 10_000;
@@ -38,7 +38,8 @@ export default function ReplayPlayer({ siteId, id, live }: { siteId: string; id:
     let next = 0;
     const strip = stripExtensions(); // recordings made before the recorder dropped extension panels
     const squeeze = squeezeHidden();
-    const prep = (e: any) => squeeze(strip(e));
+    const asBox = canvasAsDiv(); // canvas frames (Flutter web): a canvas shows nothing in the script-less player
+    const prep = (e: any) => asBox(squeeze(strip(e)));
     let timer: ReturnType<typeof setInterval> | undefined;
     let fitTimer: ReturnType<typeof setTimeout> | undefined;
     // rrweb-player sizes itself once on entering full screen and never after a rotation, so refit on every

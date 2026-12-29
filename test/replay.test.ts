@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { frameEvent } from '../src/replay/canvas';
-import { clean, endMark, maskText, replayPath, resumeFrom, squeezeHidden, stripExtensions } from '../src/replay/clean';
+import { canvasAsDiv, clean, endMark, maskText, replayPath, resumeFrom, squeezeHidden, stripExtensions } from '../src/replay/clean';
 
 describe('replay masking', () => {
   it('hides emails in page text, keeps the rest', () => {
@@ -140,5 +140,23 @@ describe('canvas frames (Flutter web)', () => {
       timestamp: 5,
       data: { source: 0, texts: [], removes: [], adds: [], attributes: [{ id: 58, attributes: { style: { 'background-image': 'url(data:image/webp;base64,AAAA)', 'background-size': '100% 100%' } } }] },
     });
+  });
+});
+
+describe('canvas played as a box (no scripts in the player, so a canvas draws nothing)', () => {
+  it('turns canvases into inline-block divs and keeps them boxes when their style is replaced', () => {
+    const box = canvasAsDiv();
+    const snap: any = { type: 2, timestamp: 0, data: { node: { type: 0, id: 1, childNodes: [{ type: 2, id: 2, tagName: 'canvas', attributes: { style: 'width: 10px;' }, childNodes: [] }] } } };
+    const c = box(snap).data.node.childNodes[0];
+    expect(c.tagName).toBe('div');
+    expect(c.attributes.style).toBe('width: 10px; display: inline-block;');
+    const add: any = { type: 3, timestamp: 1, data: { source: 0, texts: [], removes: [], attributes: [], adds: [{ parentId: 1, node: { type: 2, id: 3, tagName: 'canvas', attributes: {}, childNodes: [] } }] } };
+    expect(box(add).data.adds[0].node).toMatchObject({ tagName: 'div', attributes: { style: 'display: inline-block;' } });
+    const restyle: any = { type: 3, timestamp: 2, data: { source: 0, texts: [], removes: [], adds: [], attributes: [{ id: 3, attributes: { style: 'width: 5px;' } }, { id: 9, attributes: { style: 'x: y;' } }] } };
+    const out = box(restyle).data.attributes;
+    expect(out[0].attributes.style).toBe('width: 5px; display: inline-block;');
+    expect(out[1].attributes.style).toBe('x: y;');
+    const frame = frameEvent(3, 'AAAA', 'image/jpeg', 3);
+    expect(box(frame)).toEqual(frameEvent(3, 'AAAA', 'image/jpeg', 3));
   });
 });
