@@ -620,10 +620,10 @@ export interface SiteSpark {
 /** Totals and a small visitors/revenue series for every site the user can see, in one round trip. */
 export async function sparklines(db: D1Database, siteIds: string[], period: string, now = Date.now()): Promise<SiteSpark[]> {
   if (!siteIds.length) return [];
-  // D1 allows 100 bound parameters per statement.
-  if (siteIds.length > 90) {
+  // D1 allows 100 bound parameters per statement, and the online count binds the ids twice.
+  if (siteIds.length > 45) {
     const chunks = [];
-    for (let i = 0; i < siteIds.length; i += 90) chunks.push(sparklines(db, siteIds.slice(i, i + 90), period, now));
+    for (let i = 0; i < siteIds.length; i += 45) chunks.push(sparklines(db, siteIds.slice(i, i + 45), period, now));
     return (await Promise.all(chunks)).flat();
   }
   const [span, n] = SPARK_PERIODS[period] ?? SPARK_PERIODS['30d'];

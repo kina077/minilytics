@@ -117,6 +117,15 @@ describe('flagBotBursts', () => {
     expect(await seen()).toEqual([...people, bot].sort());
   });
 
+  it('keeps every websites-page query within the 100 parameters D1 allows', async () => {
+    const real = d1(schemaDb());
+    let most = 0;
+    const db = { ...real, prepare: (sql: string) => { most = Math.max(most, sql.split('?').length - 1); return real.prepare(sql); } } as D1Database;
+    const ids = Array.from({ length: 95 }, (_, i) => `site${i}`);
+    expect(await sparklines(db, ids, '24h', NOW)).toHaveLength(95);
+    expect(most).toBeLessThanOrEqual(100);
+  });
+
   it('"Exclude bots" leaves flagged visits out of the numbers', async () => {
     const db = schemaDb();
     for (let i = 0; i < 12; i++) visit(db);
