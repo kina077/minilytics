@@ -520,12 +520,13 @@ export async function funnel(ctx: Ctx, steps: FunnelStep[]) {
  * SQL: visit `s` looks like a person, for the live views. flagBotBursts judges a visit up to an hour late, so while a
  * fleet is active its new visits are hidden at once: one page, 0 s, no goal, no source, and the same entry page, OS and
  * browser as 5+ visits flagged in the last 3 h. A real person shows once they do anything or stay a minute (first ping).
- * Binds: site id, now - LIVE_FLEET_MS.
+ * Binds: site id(s), now - LIVE_FLEET_MS.
  */
 const LIVE_FLEET_MS = 3 * 3_600_000;
-const livePerson = (s: string) => `NOT COALESCE(${s}.pageviews <= 1 AND ${s}.duration = 0 AND ${s}.goals = 0 AND (${s}.bot = 1 OR (
-  ${s}.referrer IS NULL AND ${s}.utm_source IS NULL AND ${s}.ref IS NULL AND (${s}.entry_page, ${s}.os, ${s}.browser) IN (
-    SELECT entry_page, os, browser FROM sessions WHERE site_id = ? AND started_at > ? AND bot = 1 GROUP BY 1, 2, 3 HAVING COUNT(*) >= 5))), 0)`;
+const livePerson = (s: string, siteIds = '?') => `NOT COALESCE(${s}.pageviews <= 1 AND ${s}.duration = 0 AND ${s}.goals = 0 AND (${s}.bot = 1 OR (
+  ${s}.referrer IS NULL AND ${s}.utm_source IS NULL AND ${s}.ref IS NULL AND (${s}.site_id, ${s}.entry_page, ${s}.os, ${s}.browser) IN (
+    SELECT site_id, entry_page, os, browser FROM sessions WHERE site_id IN (${siteIds}) AND started_at > ? AND bot = 1
+      AND referrer IS NULL AND utm_source IS NULL AND ref IS NULL GROUP BY 1, 2, 3, 4 HAVING COUNT(*) >= 5))), 0)`;
 
 /** Everything the live globe needs: who is on the site right now, and what happened in the last 30 minutes. */
 export async function realtime(db: D1Database, site: Site, now = Date.now()) {
@@ -638,10 +639,10 @@ export async function sparklines(db: D1Database, siteIds: string[], period: stri
     db.prepare(`SELECT site_id, SUM(amount) AS r FROM payments WHERE site_id IN (${ids}) AND ts >= ? GROUP BY site_id`).bind(...siteIds, from),
     db
       .prepare(
-        `SELECT site_id, COUNT(DISTINCT visitor_id) AS n FROM sessions
-         WHERE site_id IN (${ids}) AND started_at > ? AND last_seen_at > ? GROUP BY site_id`,
+        `SELECT s.site_id, COUNT(DISTINCT s.visitor_id) AS n FROM sessions s
+         WHERE s.site_id IN (${ids}) AND s.started_at > ? AND s.last_seen_at > ? AND ${livePerson('s', ids)} GROUP BY s.site_id`,
       )
-      .bind(...siteIds, now - 6 * 3_600_000, now - 5 * 60_000),
+      .bind(...siteIds, now - 6 * 3_600_000, now - 5 * 60_000, ...siteIds, now - LIVE_FLEET_MS),
     db
       .prepare(
         `SELECT site_id, ${bucket('started_at')} AS b, COUNT(DISTINCT visitor_id) AS v FROM sessions

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { botBursts, flagBotBursts } from '../src/worker/bots';
 import type { Site } from '../src/worker/env';
-import { overview, realtime } from '../src/worker/stats';
+import { overview, realtime, sparklines } from '../src/worker/stats';
 
 function schemaDb() {
   const db = new DatabaseSync(':memory:');
@@ -98,6 +98,7 @@ describe('flagBotBursts', () => {
     const seen = async () => {
       const r = await realtime(d1(db), site, NOW);
       expect(r.feed.map((f) => f.visitor_id).sort()).toEqual(r.visitors.map((v) => v.visitor_id).sort());
+      expect((await sparklines(d1(db), ['site1', 'other'], '24h', NOW))[0].online).toBe(r.visitors.length);
       return r.visitors.map((v) => v.visitor_id).sort();
     };
     const bot = add(fleet);
