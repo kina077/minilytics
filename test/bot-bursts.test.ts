@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { botBursts, flagBotBursts } from '../src/worker/bots';
 import type { Site } from '../src/worker/env';
-import { overview } from '../src/worker/stats';
+import { overview, realtime, sparklines } from '../src/worker/stats';
 
 function schemaDb() {
   const db = new DatabaseSync(':memory:');
@@ -86,6 +86,44 @@ describe('flagBotBursts', () => {
     for (let i = 0; i < 12; i++) visit(db, { at: NOW - 60_000 });
     await flagBotBursts(d1(db), NOW);
     expect(flagged(db)).toBe(0);
+  });
+
+  it('Live hides new visits of a flagged fleet at once and keeps people', async () => {
+    const db = schemaDb();
+    const live = NOW - 60_000;
+    const site = { id: 'site1', domain: 'example.com', timezone: 'UTC', currency: 'USD' } as Site;
+    const fleet = { page: '/login', os: 'Windows', referrer: null };
+    const feedRow = () => db.prepare(`INSERT INTO events (site_id, session_id, visitor_id, ts, type, path) VALUES ('site1', ?, ?, ?, 'pageview', '/')`).run(`s${n}`, `v${n}`, live);
+    const add = (o: object) => { visit(db, { at: live, ...o }); feedRow(); return `v${n}`; };
+    const seen = async () => {
+      const r = await realtime(d1(db), site, NOW);
+      expect(r.feed.map((f) => f.visitor_id).sort()).toEqual(r.visitors.map((v) => v.visitor_id).sort());
+      expect((await sparklines(d1(db), ['site1', 'other'], '24h', NOW))[0].online).toBe(r.visitors.length);
+      return r.visitors.map((v) => v.visitor_id).sort();
+    };
+    const bot = add(fleet);
+    expect(await seen()).toEqual([bot]); // no fleet flagged yet
+    for (let i = 0; i < 12; i++) visit(db, { ...fleet, country: ['SG', 'BR', 'US', 'HK'][i % 4] });
+    await flagBotBursts(d1(db), NOW);
+    const people = [
+      add({ ...fleet, duration: 60_000 }), // stayed
+      add({ ...fleet, page: '/drops' }),
+      add({ ...fleet, os: 'Linux' }),
+      add({ ...fleet, referrer: 'https://www.google.com/' }),
+      add({ ...fleet, utm: 'newsletter' }),
+    ];
+    expect(await seen()).toEqual(people.sort());
+    db.prepare(`UPDATE sessions SET goals = 1 WHERE visitor_id = ?`).run(bot); // signed in
+    expect(await seen()).toEqual([...people, bot].sort());
+  });
+
+  it('keeps every websites-page query within the 100 parameters D1 allows', async () => {
+    const real = d1(schemaDb());
+    let most = 0;
+    const db = { ...real, prepare: (sql: string) => { most = Math.max(most, sql.split('?').length - 1); return real.prepare(sql); } } as D1Database;
+    const ids = Array.from({ length: 95 }, (_, i) => `site${i}`);
+    expect(await sparklines(db, ids, '24h', NOW)).toHaveLength(95);
+    expect(most).toBeLessThanOrEqual(100);
   });
 
   it('"Exclude bots" leaves flagged visits out of the numbers', async () => {
