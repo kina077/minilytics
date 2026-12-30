@@ -190,8 +190,8 @@ export async function overview(ctx: Ctx) {
     db.prepare(REVENUE_SQL(curPay.sql)).bind(...curPay.params),
     db.prepare(REVENUE_SQL(prevPay.sql)).bind(...prevPay.params),
     db
-      .prepare('SELECT COUNT(DISTINCT visitor_id) AS n FROM sessions WHERE site_id = ? AND started_at > ? AND last_seen_at > ?')
-      .bind(site.id, now - 6 * 3_600_000, now - 5 * 60_000),
+      .prepare(`SELECT COUNT(DISTINCT s.visitor_id) AS n FROM sessions s WHERE s.site_id = ? AND s.started_at > ? AND s.last_seen_at > ? AND ${livePerson('s')}`)
+      .bind(site.id, now - 6 * 3_600_000, now - 5 * 60_000, site.id, now - LIVE_FLEET_MS),
     db
       .prepare(
         `SELECT ${sb} AS b, COUNT(DISTINCT s.visitor_id) AS visitors, COUNT(*) AS sessions, SUM(s.pageviews) AS pageviews
@@ -516,6 +516,17 @@ export async function funnel(ctx: Ctx, steps: FunnelStep[]) {
   return steps.map((st, i) => ({ ...st, visitors: counts[i] }));
 }
 
+/**
+ * SQL: visit `s` looks like a person, for the live views. flagBotBursts judges a visit up to an hour late, so while a
+ * fleet is active its new visits are hidden at once: one page, 0 s, no goal, no source, and the same entry page, OS and
+ * browser as 5+ visits flagged in the last 3 h. A real person shows once they do anything or stay a minute (first ping).
+ * Binds: site id, now - LIVE_FLEET_MS.
+ */
+const LIVE_FLEET_MS = 3 * 3_600_000;
+const livePerson = (s: string) => `NOT COALESCE(${s}.pageviews <= 1 AND ${s}.duration = 0 AND ${s}.goals = 0 AND (${s}.bot = 1 OR (
+  ${s}.referrer IS NULL AND ${s}.utm_source IS NULL AND ${s}.ref IS NULL AND (${s}.entry_page, ${s}.os, ${s}.browser) IN (
+    SELECT entry_page, os, browser FROM sessions WHERE site_id = ? AND started_at > ? AND bot = 1 GROUP BY 1, 2, 3 HAVING COUNT(*) >= 5))), 0)`;
+
 /** Everything the live globe needs: who is on the site right now, and what happened in the last 30 minutes. */
 export async function realtime(db: D1Database, site: Site, now = Date.now()) {
   const ACTIVE_MS = 5 * 60_000;
@@ -528,20 +539,20 @@ export async function realtime(db: D1Database, site: Site, now = Date.now()) {
                 v.name, v.email,
                 (SELECT COALESCE(SUM(amount), 0) FROM payments p WHERE p.site_id = s.site_id AND p.visitor_id = s.visitor_id) AS spent
          FROM sessions s LEFT JOIN visitors v ON v.site_id = s.site_id AND v.id = s.visitor_id
-         WHERE s.site_id = ? AND s.started_at > ? AND s.last_seen_at > ?
+         WHERE s.site_id = ? AND s.started_at > ? AND s.last_seen_at > ? AND ${livePerson('s')}
          ORDER BY s.last_seen_at DESC LIMIT 500`,
       )
-      .bind(site.id, now - 6 * 3_600_000, now - ACTIVE_MS),
+      .bind(site.id, now - 6 * 3_600_000, now - ACTIVE_MS, site.id, now - LIVE_FLEET_MS),
     db
       .prepare(
         `SELECT e.id, e.ts, e.type, e.name, e.path, e.visitor_id, s.country, s.lat, s.lon, v.name AS vname, v.email AS vemail
          FROM events e
          LEFT JOIN sessions s ON s.site_id = e.site_id AND s.id = e.session_id
          LEFT JOIN visitors v ON v.site_id = e.site_id AND v.id = e.visitor_id
-         WHERE e.site_id = ? AND e.ts > ? AND e.type IN ('pageview', 'goal')
+         WHERE e.site_id = ? AND e.ts > ? AND e.type IN ('pageview', 'goal') AND ${livePerson('s')}
          ORDER BY e.ts DESC LIMIT 100`,
       )
-      .bind(site.id, now - FEED_MS),
+      .bind(site.id, now - FEED_MS, site.id, now - LIVE_FLEET_MS),
     db
       .prepare(
         `SELECT p.id, p.ts, p.amount, p.kind, p.visitor_id, p.name, p.email, s.country, s.lat, s.lon
