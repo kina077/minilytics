@@ -92,7 +92,7 @@ const BURST = 30 * 60 * 1000;
  * - 10+ visits sharing entry page, OS and browser (a fleet hitting one page), or
  * - 5+ visits with no referrer sharing city, OS and browser (a fleet walking many pages from
  *   one data center, e.g. 12-14 Ashburn Linux Chrome on 42 different /domain/ pages), or over the last 3 h:
- * - 10+ visits with no referrer from 4+ countries sharing entry page, OS and browser (a slow fleet on
+ * - 10+ visits with no referrer or campaign tag from 4+ countries sharing entry page, OS and browser (a slow fleet on
  *   rotating proxies, e.g. 12-30 Windows Chrome on /login, about 8 per slot from 7 countries).
  * Real bounces never cluster like that here (checked on all history 12-14 and 12-30). Rescans the last 3 h
  * so a slot still filling up is counted again later.
@@ -106,7 +106,7 @@ export async function flagBotBursts(db: D1Database, now = Date.now()) {
   const rules = [
     { key: 'entry_page', slot: `started_at / ${BURST}`, where: zero, min: 10, countries: 0 },
     { key: 'city', slot: `started_at / ${BURST}`, where: `${zero} AND referrer IS NULL AND city IS NOT NULL`, min: 5, countries: 0 },
-    { key: 'entry_page', slot: `'3h'`, where: `${zero} AND referrer IS NULL`, min: 10, countries: 4 },
+    { key: 'entry_page', slot: `'3h'`, where: `${zero} AND referrer IS NULL AND utm_source IS NULL AND ref IS NULL`, min: 10, countries: 4 },
   ];
   await db.batch(
     rules.map(({ key, slot, where, min, countries }) => {
