@@ -88,29 +88,33 @@ export async function syncBots(env: Env, now = Date.now()) {
 const BURST = 30 * 60 * 1000;
 
 /**
- * Cron: flag bot bursts. Each one page, 0 s and no goal, in one 30-minute slot:
+ * Cron: flag bot bursts. Each one page, 0 s and no goal. In one 30-minute slot:
  * - 10+ visits sharing entry page, OS and browser (a fleet hitting one page), or
  * - 5+ visits with no referrer sharing city, OS and browser (a fleet walking many pages from
- *   one data center, e.g. 12-14 Ashburn Linux Chrome on 42 different /domain/ pages).
- * Real bounces never cluster like that here (checked on all history 12-14). Rescans the last 3 h
+ *   one data center, e.g. 12-14 Ashburn Linux Chrome on 42 different /domain/ pages), or over the last 3 h:
+ * - 10+ visits with no referrer or campaign tag from 4+ countries sharing entry page, OS and browser (a slow fleet on
+ *   rotating proxies, e.g. 12-30 Windows Chrome on /login, about 8 per slot from 7 countries).
+ * Real bounces never cluster like that here (checked on all history 12-14 and 12-30). Rescans the last 3 h
  * so a slot still filling up is counted again later.
  */
+// shortcut: a site with thousands of direct visits a day could reach 10 real bounces from 4 countries; compare with the page's non-zero visits then.
 // shortcut: no site_id in the WHERE, so this scans sessions (fine at a few thousand rows); loop per site if it grows.
 export async function flagBotBursts(db: D1Database, now = Date.now()) {
   const from = Math.floor((now - 3 * HOUR) / BURST) * BURST;
   const to = now - 10 * 60 * 1000; // newer visits may still send their first ping
   const zero = 'pageviews <= 1 AND duration = 0 AND goals = 0 AND started_at >= ? AND started_at < ?';
   const rules = [
-    { key: 'entry_page', where: zero, min: 10 },
-    { key: 'city', where: `${zero} AND referrer IS NULL AND city IS NOT NULL`, min: 5 },
+    { key: 'entry_page', slot: `started_at / ${BURST}`, where: zero, min: 10, countries: 0 },
+    { key: 'city', slot: `started_at / ${BURST}`, where: `${zero} AND referrer IS NULL AND city IS NOT NULL`, min: 5, countries: 0 },
+    { key: 'entry_page', slot: `'3h'`, where: `${zero} AND referrer IS NULL AND utm_source IS NULL AND ref IS NULL`, min: 10, countries: 4 },
   ];
   await db.batch(
-    rules.map(({ key, where, min }) => {
-      const k = `site_id, COALESCE(${key}, ''), COALESCE(os, ''), COALESCE(browser, ''), started_at / ${BURST}`;
+    rules.map(({ key, slot, where, min, countries }) => {
+      const k = `site_id, COALESCE(${key}, ''), COALESCE(os, ''), COALESCE(browser, ''), ${slot}`;
       return db
         .prepare(
           `UPDATE sessions SET bot = 1 WHERE bot = 0 AND ${where}
-           AND (${k}) IN (SELECT ${k} FROM sessions WHERE ${where} GROUP BY 1, 2, 3, 4, 5 HAVING COUNT(*) >= ${min})`,
+           AND (${k}) IN (SELECT ${k} FROM sessions WHERE ${where} GROUP BY 1, 2, 3, 4, 5 HAVING COUNT(*) >= ${min} AND COUNT(DISTINCT country) >= ${countries})`,
         )
         .bind(from, to, from, to);
     }),
