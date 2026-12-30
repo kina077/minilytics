@@ -67,7 +67,7 @@ export function BotsPanel() {
       {data.bursts.length > 0 && (
         <>
           <div className="mt-4 flex items-center justify-between px-3 pb-2 text-xs font-medium uppercase tracking-wider text-stone-400">
-            <span title="Visits with a normal browser that came in a burst (many one-page, 0 s visits alike in 30 minutes). Exclude bots hides them.">
+            <span title="Visits with a normal browser that came in a burst (many one-page, 0 s visits alike in 30 minutes, or from 4+ countries in 3 hours). Exclude bots hides them.">
               Suspected bots
             </span>
             <span className="flex gap-6">

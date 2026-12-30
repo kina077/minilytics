@@ -26,11 +26,11 @@ function d1(db: DatabaseSync): D1Database {
 const NOW = Date.UTC(2026, 10, 30, 21, 7);
 const T = Date.UTC(2026, 10, 30, 20, 42);
 let n = 0;
-function visit(db: DatabaseSync, o: { page?: string; os?: string; duration?: number; at?: number; city?: string; referrer?: string | null } = {}) {
+function visit(db: DatabaseSync, o: { page?: string; os?: string; duration?: number; at?: number; city?: string; country?: string; referrer?: string | null } = {}) {
   db.prepare(
-    `INSERT INTO sessions (site_id, id, visitor_id, started_at, last_seen_at, duration, pageviews, entry_page, source, channel, browser, os, city, referrer)
-     VALUES ('site1', ?, ?, ?, ?, ?, 1, ?, 'Google', 'Organic Search', 'Chrome', ?, ?, ?)`,
-  ).run(`s${++n}`, `v${n}`, o.at ?? T, o.at ?? T, o.duration ?? 0, o.page ?? '/aftermarket/dictionary-words', o.os ?? 'Linux', o.city ?? null, o.referrer === undefined ? 'https://www.google.com/' : o.referrer);
+    `INSERT INTO sessions (site_id, id, visitor_id, started_at, last_seen_at, duration, pageviews, entry_page, source, channel, browser, os, city, country, referrer)
+     VALUES ('site1', ?, ?, ?, ?, ?, 1, ?, 'Google', 'Organic Search', 'Chrome', ?, ?, ?, ?)`,
+  ).run(`s${++n}`, `v${n}`, o.at ?? T, o.at ?? T, o.duration ?? 0, o.page ?? '/aftermarket/dictionary-words', o.os ?? 'Linux', o.city ?? null, o.country ?? null, o.referrer === undefined ? 'https://www.google.com/' : o.referrer);
 }
 const flagged = (db: DatabaseSync) => db.prepare('SELECT id FROM sessions WHERE bot = 1').all().length;
 
@@ -53,6 +53,21 @@ describe('flagBotBursts', () => {
     visit(db, { page: '/domain/x.com', city: 'Ashburn', referrer: null, duration: 30_000 }); // read the page
     await flagBotBursts(d1(db), NOW);
     expect(flagged(db)).toBe(5);
+  });
+
+  it('flags a slow fleet: 10+ alike over 3 h from 4+ countries, under 10 per slot', async () => {
+    const db = schemaDb();
+    const slow = (count: number, countries: string[], o: object) => {
+      for (let i = 0; i < count; i++) visit(db, { at: T - i * 12 * 60_000, country: countries[i % countries.length], referrer: null, os: 'Windows', ...o });
+    };
+    slow(12, ['SG', 'BR', 'US', 'HK'], { page: '/login' });
+    slow(12, ['US', 'DE', 'FR'], { page: '/' }); // 3 countries is under the bar
+    slow(9, ['SG', 'BR', 'US', 'HK'], { page: '/drops' }); // 9 visits is under the bar
+    slow(12, ['SG', 'BR', 'US', 'HK'], { page: '/sales', referrer: 'https://www.google.com/' }); // came from Google: people
+    visit(db, { page: '/login', os: 'Windows', country: 'DZ', referrer: null, duration: 20_000 }); // stayed
+    await flagBotBursts(d1(db), NOW);
+    expect(db.prepare('SELECT DISTINCT entry_page FROM sessions WHERE bot = 1').all()).toEqual([{ entry_page: '/login' }]);
+    expect(flagged(db)).toBe(12);
   });
 
   it('lists flagged visits per slot, place and browser for the Suspected bots panel', async () => {
